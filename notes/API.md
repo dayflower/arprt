@@ -82,6 +82,11 @@ the next local date. An unresolvable time zone uses ordinary polling and reports
 `SleepScheduleValid=False` after the next authenticated display request. See
 [device sleep operations](OPERATIONS.md#device-sleep).
 
+Screen `spec.overlay.showSleepState` defaults to `false`. With
+`overlay.enabled: true`, sleep polling can add the local wake time to the
+overlay from the last recorded normal delivery. The setting applies at sleep
+delivery time and leaves the normal image input revision unchanged.
+
 For Screens, inspect conditions for reconciliation readiness. Image artifacts and
 execution history are not embedded in Screen status. For Playlists, conditions
 report reference validity; actual device progress belongs to Device status.

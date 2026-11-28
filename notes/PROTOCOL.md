@@ -131,14 +131,19 @@ JSON `status: 0`, `image_url`, `filename`, integer `refresh_rate` seconds,
 | Duplicate identity, unavailable identity/credential storage or incomplete registration | 503 / 503 | Retry without claiming success |
 | Missing assignment, unresolved target, initial pending, failed render with no permitted fallback, or Skip exhaustion | 200 / 202 | No image URL/filename; firmware handles pending as described below |
 | Successful render or compatible stale fallback | 200 / 0 | Serve an issued immutable image |
-| Authenticated poll inside the Device sleep window | 200 / 0 | Omit `image_url` and `filename`, and return `refresh_rate` until the window ends |
+| Authenticated poll inside the Device sleep window | 200 / 0 | Return `refresh_rate` until the window ends, with optional Sleep image URL and filename |
 
-Sleep requests still observe device capabilities and telemetry. The controller
-responds before assignment selection and request-triggered rendering. A sleep
-response neither records an image delivery nor advances a Playlist, discovery
-turn, overlay corner or renderer state. Scheduled Job rendering follows its
-own schedule. The first poll at or after the end uses the ordinary image or
-pending response.
+Sleep requests still observe device capabilities and telemetry. By default they
+omit `image_url` and `filename`. If the last recorded Screen enables
+`overlay.showSleepState` and its overlay can be reproduced for the current
+assignment and exact target, the response includes an authorized immutable
+image showing `SLEEP HH:MM` in the Device sleep time zone. Polls using the same
+recorded overlay and wake time receive the same bytes and filename. Sleep
+requests skip normal turn selection and request-triggered rendering. They
+preserve the normal delivery observation, Playlist or discovery turn, overlay
+corner and renderer state. Scheduled Job rendering follows its own schedule.
+Ordinary image or pending delivery resumes at the end of the window, including
+when the window ends during Sleep composition.
 
 Outside sleep, the next start can shorten a successful image response's
 `refresh_rate`. The configured device refresh interval still controls early

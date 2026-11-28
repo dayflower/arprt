@@ -896,6 +896,8 @@ prefix modes, telemetry, rotation, GET reuse, restart, stale output and initial
 pending. Overlay checks include fractional telemetry, fallback, pixel preservation
 independent top/bottom/left/right margins and white edge bleed, explicit charging without USB inference and original timestamps
 using embedded Tokyo zoneinfo in the scratch container.
+The HTTP smoke also enters a short sleep window and checks that the Sleep
+image, issued URL and filename survive controller restart on the same PVC.
 Job checks add actual containers, token absence, same-node mounts, paths,
 immutable snapshots, rotation changes, interval refresh, recovery, failures and
 obsolete work, plus current overlay telemetry versus immutable Job snapshots.

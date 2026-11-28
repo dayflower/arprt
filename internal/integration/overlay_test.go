@@ -30,7 +30,7 @@ func verifyOverlayAPI(t *testing.T, c client.Client) {
 		return &api.ArprtScreen{ObjectMeta: metav1.ObjectMeta{Namespace: "other", Name: fmt.Sprintf("overlay-%d", i)}, Spec: api.ArprtScreenSpec{Source: api.ScreenSource{HTTP: &api.HTTPSource{URL: "http://renderer/render"}}}}
 	}
 	scale := int32(2)
-	cases := []*api.ScreenOverlay{nil, {}, {Enabled: true}, {Enabled: true, Items: &[]api.OverlayItem{}}, {Enabled: true, Items: &[]api.OverlayItem{"wifi", "timestamp"}}, {Enabled: true, CycleCorners: true}, {Enabled: true, Position: "bottom-left", Scale: &scale}}
+	cases := []*api.ScreenOverlay{nil, {}, {Enabled: true}, {Enabled: true, ShowSleepState: true}, {Enabled: true, Items: &[]api.OverlayItem{}}, {Enabled: true, Items: &[]api.OverlayItem{"wifi", "timestamp"}}, {Enabled: true, CycleCorners: true}, {Enabled: true, Position: "bottom-left", Scale: &scale}}
 	for i, setting := range cases {
 		s := makeScreen(i)
 		s.Spec.Overlay = setting
@@ -49,6 +49,9 @@ func verifyOverlayAPI(t *testing.T, c client.Client) {
 			}
 			if setting.Position == "" && s.Spec.Overlay.Position != "" {
 				t.Fatal("admission inserted a position")
+			}
+			if s.Spec.Overlay.ShowSleepState != setting.ShowSleepState {
+				t.Fatal("showSleepState changed in admission")
 			}
 			// A second write/read must preserve an explicit empty array.
 			if err := c.Update(ctx, s); err != nil {

@@ -21,7 +21,7 @@ func (s *Server) recordDelivery(ctx context.Context, d *api.ArprtDevice, selecte
 		Version: 1, DeviceUID: string(d.UID), DeviceGeneration: d.Generation,
 		ScreenName: selected.screen.Name, ScreenUID: string(selected.screen.UID), ScreenGeneration: selected.screen.Generation,
 		Assignment: selected.fingerprint, InputRevision: selected.revision, Target: selected.resolvedTarget(),
-		ImageDigest: image.issued.ImageDigest, IssuedAt: issuedAt, Result: "ready", Rendering: "ready", Cycle: proposed,
+		ImageDigest: image.issued.ImageDigest, IssuedAt: issuedAt, Result: "ready", Rendering: "ready", Cycle: proposed, Overlay: image.overlay,
 	}
 	if !image.metadata.RenderedAt.IsZero() {
 		t := image.metadata.RenderedAt.UTC()
@@ -51,9 +51,12 @@ func (s *Server) recordDelivery(ctx context.Context, d *api.ArprtDevice, selecte
 		// A digest is not rendering provenance. Only the complete committed turn
 		// can carry its original generation time and stale result across replay.
 		previous, err := s.Repository.Delivery(ctx, string(d.UID))
-		if err == nil && artifact.EqualCycle(previous.Cycle, selected.replay) && previous.ScreenUID == r.ScreenUID && previous.Target == r.Target && previous.InputRevision == r.InputRevision {
+		if err == nil && artifact.EqualCycle(previous.Cycle, selected.replay) && previous.DeviceUID == r.DeviceUID && previous.DeviceGeneration == r.DeviceGeneration &&
+			previous.ScreenUID == r.ScreenUID && previous.ScreenName == r.ScreenName && previous.Assignment == r.Assignment &&
+			previous.ImageDigest == r.ImageDigest && previous.Target == r.Target && previous.InputRevision == r.InputRevision {
 			r.RenderedAt, r.Result = previous.RenderedAt, previous.Result
 			r.Rendering = previous.Rendering
+			r.Overlay = previous.Overlay
 		}
 	}
 	if err := s.Repository.RecordDelivery(ctx, r); err != nil {

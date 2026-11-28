@@ -58,13 +58,14 @@ type Telemetry struct {
 // Drawing contains only visible inputs. Raw observations and hidden items never
 // enter cache keys. Render timestamp provenance is recorded separately.
 type Drawing struct {
-	Version   string `json:"version"`
-	Timestamp string `json:"timestamp,omitempty"`
-	Battery   *int   `json:"battery,omitempty"`
-	Charging  bool   `json:"charging,omitempty"`
-	WiFi      *int   `json:"wifi,omitempty"`
-	Corner    Corner `json:"corner"`
-	Scale     int    `json:"scale"`
+	Version    string `json:"version"`
+	Timestamp  string `json:"timestamp,omitempty"`
+	Battery    *int   `json:"battery,omitempty"`
+	Charging   bool   `json:"charging,omitempty"`
+	WiFi       *int   `json:"wifi,omitempty"`
+	Corner     Corner `json:"corner"`
+	Scale      int    `json:"scale"`
+	SleepUntil string `json:"sleepUntil,omitempty"`
 }
 
 func valid(v *float64) bool { return v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0 }
@@ -156,7 +157,7 @@ func NormalizeResolved(t render.ResolvedTarget, s Settings, renderedAt time.Time
 }
 
 func (d Drawing) Empty() bool {
-	return d.Timestamp == "" && d.Battery == nil && !d.Charging && d.WiFi == nil
+	return d.Timestamp == "" && d.Battery == nil && !d.Charging && d.WiFi == nil && d.SleepUntil == ""
 }
 
 // Bounds checks scale before multiplication, including on 32-bit platforms.
@@ -193,6 +194,15 @@ func (d Drawing) layout(t render.Target) (foreground, background image.Rectangle
 	}
 	if d.WiFi != nil {
 		width += iconSize
+		items++
+	}
+	if d.SleepUntil != "" {
+		wake, err := time.Parse("15:04", d.SleepUntil)
+		if err != nil || wake.Format("15:04") != d.SleepUntil {
+			return foreground, background, errors.New("invalid overlay wake time")
+		}
+		width += sleepLabelWidth + len(d.SleepUntil)*homevideo.CellWidth
+		height = homevideo.CellHeight
 		items++
 	}
 	if items == 0 {
@@ -353,16 +363,23 @@ func ComposeResolved(ctx context.Context, base []byte, resolved render.ResolvedT
 	drawIcon := func(rows [iconSize]uint32) {
 		draw(iconSize, iconSize, func(x, y int) bool { return rows[y]&(1<<uint(iconSize-1-x)) != 0 })
 	}
-	if d.Timestamp != "" {
-		drawIcon(update)
-		glyphs := make([]*homevideo.Glyph, 0, len(d.Timestamp))
-		for _, ch := range d.Timestamp {
+	drawText := func(value string, prefixWidth int, prefix func(int, int) bool) {
+		glyphs := make([]*homevideo.Glyph, 0, len(value))
+		for _, ch := range value {
 			glyph, _ := homevideo.Lookup(ch) // Validated by layout.
 			glyphs = append(glyphs, glyph)
 		}
-		draw(len(glyphs)*homevideo.CellWidth, homevideo.CellHeight, func(x, y int) bool {
+		draw(prefixWidth+len(glyphs)*homevideo.CellWidth, homevideo.CellHeight, func(x, y int) bool {
+			if x < prefixWidth {
+				return prefix(x, y)
+			}
+			x -= prefixWidth
 			return glyphs[x/homevideo.CellWidth].Pixel(x%homevideo.CellWidth, y)
 		})
+	}
+	if d.Timestamp != "" {
+		drawIcon(update)
+		drawText(d.Timestamp, 0, nil)
 	}
 	if d.Charging {
 		drawIcon(charging)
@@ -371,6 +388,9 @@ func ComposeResolved(ctx context.Context, base []byte, resolved render.ResolvedT
 	}
 	if d.WiFi != nil {
 		drawIcon(wifi[*d.WiFi])
+	}
+	if d.SleepUntil != "" {
+		drawText(d.SleepUntil, sleepLabelWidth, sleepLabelPixel)
 	}
 	encoder := imageprocessing.Encode
 	if legacy {

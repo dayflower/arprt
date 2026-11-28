@@ -665,6 +665,105 @@ def main():
                     raise RuntimeError("USB overrode explicit not-charging state")
                 headers.pop("USB-Connected")
                 headers.pop("Battery-Charging")
+                # Enter sleep with a normal overlay already recorded on the PVC.
+                start = (
+                    datetime.datetime.now(datetime.timezone.utc)
+                    + datetime.timedelta(seconds=105)
+                ).replace(second=0, microsecond=0)
+                end = start + datetime.timedelta(minutes=4)
+                kubectl(
+                    "-n",
+                    namespace,
+                    "patch",
+                    "arprtdevice",
+                    "living-room",
+                    "--type=merge",
+                    "-p",
+                    json.dumps(
+                        {
+                            "spec": {
+                                "sleep": {
+                                    "start": start.strftime("%H:%M"),
+                                    "end": end.strftime("%H:%M"),
+                                    "timeZone": "UTC",
+                                }
+                            }
+                        }
+                    ),
+                )
+                normal = display(base, stripped)
+                kubectl(
+                    "-n",
+                    namespace,
+                    "patch",
+                    "arprtscreen",
+                    "photo",
+                    "--type=merge",
+                    "-p",
+                    json.dumps({"spec": {"overlay": {"showSleepState": True}}}),
+                )
+                time.sleep(
+                    max(
+                        0,
+                        (
+                            start - datetime.datetime.now(datetime.timezone.utc)
+                        ).total_seconds(),
+                    )
+                )
+                sleep = display(base, stripped)
+                if (
+                    sleep["filename"] == normal["filename"]
+                    or not 0 < sleep["refresh_rate"] <= 240
+                ):
+                    raise RuntimeError("Sleep did not issue an overlay")
+                sleep_path = sleep["image_url"].removeprefix(
+                    "https://byos.example.test/arprt"
+                )
+                status, _, sleep_bytes = fetch(base, sleep_path)
+                if status != 200:
+                    raise RuntimeError("Sleep image authorization failed")
+                overlay_checks.assert_overlay(
+                    image,
+                    sleep_bytes,
+                    width=388,
+                    safe_top=4,
+                    safe_bottom=4,
+                    safe_left=12,
+                    safe_right=12,
+                )
+            kubectl("-n", namespace, "rollout", "restart", "deployment/arprt-arprt")
+            kubectl(
+                "-n",
+                namespace,
+                "rollout",
+                "status",
+                "deployment/arprt-arprt",
+                "--timeout=180s",
+            )
+            with forwarded(namespace, 8080, directory) as base:
+                status, _, persisted = fetch(base, sleep_path)
+                if status != 200 or persisted != sleep_bytes:
+                    raise RuntimeError("Sleep image or issuance was lost on restart")
+                replay = display(base, stripped)
+                if (replay.get("filename"), replay.get("image_url")) != (
+                    sleep["filename"],
+                    sleep["image_url"],
+                ) or not 0 < replay["refresh_rate"] <= sleep["refresh_rate"]:
+                    raise RuntimeError("Sleep replay changed image or wake time")
+                kubectl(
+                    "-n",
+                    namespace,
+                    "patch",
+                    "arprtdevice",
+                    "living-room",
+                    "--type=merge",
+                    "-p",
+                    json.dumps({"spec": {"sleep": None}}),
+                )
+                if display(base, stripped)["filename"] != normal["filename"]:
+                    raise RuntimeError(
+                        "removing sleep did not restore the normal overlay"
+                    )
                 kubectl(
                     "-n",
                     namespace,
@@ -703,7 +802,7 @@ def main():
                         "replacement resource borrowed an obsolete image"
                     )
             print(
-                "PASS: generated/stable key, default setup, GitOps re-apply, three MAC sources, duplicates, Secret changes, status recovery, both prefix modes, display, PNG fetch, auth, telemetry, rotation, reuse, scratch timezone, overlays/fractional telemetry/fallback, PVC restart, outage, initial pending and scoped RBAC"
+                "PASS: generated/stable key, default setup, GitOps re-apply, three MAC sources, duplicates, Secret changes, status recovery, both prefix modes, display, PNG fetch, auth, telemetry, rotation, reuse, scratch timezone, overlays/fractional telemetry/fallback, Sleep overlay and PVC restart, outage, initial pending and scoped RBAC"
             )
         finally:
             installation.cleanup()

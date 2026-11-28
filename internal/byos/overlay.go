@@ -11,6 +11,7 @@ import (
 	"github.com/dayflower/arprt/internal/imageprocessing"
 	"github.com/dayflower/arprt/internal/observe"
 	"github.com/dayflower/arprt/internal/overlay"
+	"github.com/dayflower/arprt/internal/render"
 	"github.com/dayflower/arprt/internal/screen"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -81,21 +82,27 @@ func (s *Server) overlayImageAdmitted(ctx context.Context, d *api.ArprtDevice, o
 	if drawing.Empty() {
 		return image, release, nil
 	}
-	composite, unpin, err := s.Repository.FindDerived(ctx, baseMetadata, drawing)
-	if errors.Is(err, artifact.ErrNotFound) {
-		var bytes []byte
-		bytes, err = overlay.ComposeResolved(ctx, base, selected.resolvedTarget(), drawing)
-		if err == nil {
-			composite, unpin, err = s.Repository.StoreDerived(ctx, baseMetadata, drawing, bytes)
-		}
-	}
+	composite, unpin, err := s.derivedImage(ctx, baseMetadata, base, selected.resolvedTarget(), drawing)
 	if err != nil {
 		observe.OverlayFallbacks.Inc()
 		return image, release, nil
 	}
 	image.issued = composite
+	image.overlay = &artifact.DeliveredOverlay{Base: baseMetadata, Drawing: drawing}
 	image.advanceCorner = effective.CycleCorners
 	return image, unpin, nil
+}
+
+func (s *Server) derivedImage(ctx context.Context, metadata artifact.Metadata, base []byte, target render.ResolvedTarget, drawing overlay.Drawing) (artifact.Metadata, func(), error) {
+	composite, unpin, err := s.Repository.FindDerived(ctx, metadata, drawing)
+	if !errors.Is(err, artifact.ErrNotFound) {
+		return composite, unpin, err
+	}
+	bytes, err := overlay.ComposeResolved(ctx, base, target, drawing)
+	if err != nil {
+		return artifact.Metadata{}, nil, err
+	}
+	return s.Repository.StoreDerived(ctx, metadata, drawing, bytes)
 }
 
 func (s *Server) overlayImage(ctx context.Context, d *api.ArprtDevice, o Observation, selected selectedDelivery, image deliveryImage, corner artifact.CornerRecord) (deliveryImage, func(), error) {
@@ -112,6 +119,7 @@ func (s *Server) overlayImage(ctx context.Context, d *api.ArprtDevice, o Observa
 			release()
 			release = func() {}
 			image.issued = image.metadata
+			image.overlay = nil
 			image.advanceCorner = false
 			observe.OverlayFallbacks.Inc()
 			return nil

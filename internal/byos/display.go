@@ -65,6 +65,7 @@ type deliveryImage struct {
 	candidate     *candidateSource
 	metadata      artifact.Metadata // Original rendering success, for freshness/reporting.
 	issued        artifact.Metadata // Actual immutable image sent to the device.
+	overlay       *artifact.DeliveredOverlay
 	advanceCorner bool
 	renderErr     error
 }
@@ -107,12 +108,24 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 		reply(w, 503, 503)
 		return
 	}
-	now := s.now()
-	if asleep, end := observed.sleep.at(now); asleep {
-		// Sleep polls update observations only. They never enter recovery,
-		// selection, rendering or delivery reporting for a normal image.
-		jsonResponse(w, http.StatusOK, DisplayResponse{RefreshRate: pollSeconds(now, end), ImageURLTimeout: 10})
-		return
+	headers, _ := Headers(r.Header)
+	if asleep, end := observed.sleep.at(s.now()); asleep {
+		// Sleep polls use the last recorded delivery and leave normal state alone.
+		response, err := s.sleepImage(ctx, d, observed, end, headers["access-token"])
+		if err != nil {
+			s.displayError(w, err)
+			return
+		}
+		now := s.now()
+		if asleep, currentEnd := observed.sleep.at(now); asleep {
+			if !currentEnd.Equal(end) {
+				response = DisplayResponse{}
+			}
+			response.RefreshRate = pollSeconds(now, currentEnd)
+			response.ImageURLTimeout = 10
+			jsonResponse(w, http.StatusOK, response)
+			return
+		}
 	}
 	corner, err := s.recoverCorner(ctx, d)
 	if err != nil {
@@ -143,7 +156,6 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 	}
 
 	if selected.skip && selected.replay == nil {
-		headers, _ := Headers(r.Header)
 		flight, leave, err := s.joinSkip(ctx, d, o, observed.seen, selected, headers["access-token"], gate)
 		if err != nil {
 			s.displayError(w, err)
@@ -199,7 +211,6 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 		s.displayError(w, err)
 		return
 	}
-	headers, _ := Headers(r.Header)
 	response, err := s.finishDisplay(ctx, d, o, observed.seen, selected, image, corner, headers["access-token"])
 	if err != nil {
 		s.displayError(w, err)
@@ -373,7 +384,11 @@ func (s *Server) selectDelivery(ctx context.Context, d *api.ArprtDevice, resolve
 		}
 		selected.compatibility = skipCompatibility(selected.compatibility, selected.setRevision)
 		if replay && d.Status.ScreenCycle.CompatibilityFingerprint != selected.compatibility {
-			replay = false
+			legacyRevision, err := eligible.LegacyRevision()
+			if err != nil {
+				return selectedDelivery{}, err
+			}
+			replay = d.Status.ScreenCycle.CompatibilityFingerprint == skipCompatibility(compatibility, legacyRevision)
 		}
 	}
 	if replay {
@@ -414,7 +429,7 @@ func (s *Server) obtainImage(ctx context.Context, d *api.ArprtDevice, o Observat
 		if errors.Is(renderErr, artifact.ErrNotFound) {
 			renderErr = errors.New("job image pending")
 		}
-		if m.ImageDigest != "" && (m.InputRevision != selected.revision || m.ScreenGeneration != assigned.Generation) {
+		if m.ImageDigest != "" && m.InputRevision != selected.revision {
 			renderErr = errors.New("job update pending")
 		}
 		if c := meta.FindStatusCondition(d.Status.Conditions, "RenderReady"); !selected.cycling && c != nil && c.Status == metav1.ConditionFalse {

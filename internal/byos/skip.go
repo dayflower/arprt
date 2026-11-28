@@ -215,7 +215,7 @@ func (s *Server) skipCandidate(ctx context.Context, d *api.ArprtDevice, o Observ
 			if parseErr != nil {
 				return deliveryImage{}, parseErr
 			}
-			if m.ImageDigest == "" || m.InputRevision != selected.revision || m.ScreenGeneration != sc.Generation || time.Since(m.RenderedAt) >= interval {
+			if m.ImageDigest == "" || m.InputRevision != selected.revision || time.Since(m.RenderedAt) >= interval {
 				return deliveryImage{renderErr: errors.New("scheduled Job has no fresh image")}, nil
 			}
 		}

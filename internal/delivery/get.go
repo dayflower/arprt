@@ -97,7 +97,7 @@ func (g *GET) ImageBefore(ctx context.Context, s *api.ArprtScreen, target render
 	if err != nil {
 		return artifact.Metadata{}, err
 	}
-	if joined && f.err == nil && (f.meta.InputRevision != revision || f.meta.ScreenGeneration != s.Generation) {
+	if joined && f.err == nil && f.meta.InputRevision != revision {
 		return g.ImageBefore(ctx, s, target, deadline)
 	}
 	return f.meta, f.err
@@ -116,7 +116,7 @@ func (g *GET) image(ctx context.Context, s *api.ArprtScreen, u artifact.Unit) (a
 	if err != nil {
 		return old, err
 	}
-	if old.ImageDigest != "" && old.Fresh(u, revision) && old.ScreenGeneration == s.Generation && time.Since(old.RenderedAt) < interval {
+	if old.ImageDigest != "" && old.Fresh(u, revision) && time.Since(old.RenderedAt) < interval {
 		return old, nil
 	}
 	select {
