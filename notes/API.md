@@ -7,7 +7,7 @@ unofficial TRMNL BYOS controller.
 | Resource | Desired configuration (`spec`) | Recorded state (`status`) |
 | --- | --- | --- |
 | `ArprtScreen` | One HTTP or Job source, image freshness, image processing and optional overlays | Observed generation and reconciliation conditions |
-| `ArprtDevice` | Authentication Secret reference, optional hardware identity, Screen/Playlist assignment, display overrides and content rotation | Registered identity, effective display capabilities and their sources, device observations, last-seen time, conditions and the last successful cycling turn |
+| `ArprtDevice` | Authentication Secret reference, optional hardware identity, Screen/Playlist assignment, display overrides, content rotation and a daily sleep window | Registered identity, effective display capabilities and their sources, device observations, last-seen time, conditions and the last successful cycling turn |
 | `ArprtPlaylist` | An ordered list of 1–64 Screen references, failure policy and an optional Skip render budget | Observed generation and reconciliation conditions |
 
 A Device selects a Screen directly or selects a Playlist that references Screens.
@@ -73,6 +73,14 @@ logical viewing pixels. Renderers may honor it selectively, while controller
 overlays always place their padded content inside it. Insets default to zero,
 do not scale with overlay bitmaps and must leave positive resolved dimensions.
 See [safe area](PROTOCOL.md#safe-area). Screen overlays have no margin setting.
+
+Device `spec.sleep` is optional and applies to direct assignment, Playlist and
+discovery. When set, it requires distinct `start` and `end` values in 24-hour
+`HH:MM` format and an explicit IANA `timeZone`. The daily window includes its
+start and excludes its end. If `end` is earlier than `start`, the window ends on
+the next local date. An unresolvable time zone uses ordinary polling and reports
+`SleepScheduleValid=False` after the next authenticated display request. See
+[device sleep operations](OPERATIONS.md#device-sleep).
 
 For Screens, inspect conditions for reconciliation readiness. Image artifacts and
 execution history are not embedded in Screen status. For Playlists, conditions

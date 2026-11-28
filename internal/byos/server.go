@@ -30,6 +30,7 @@ type Server struct {
 	}
 	Identity *deviceidentity.Service
 	location *time.Location
+	now      func() time.Time
 	base     *url.URL
 	gates    [64]chan struct{}
 	slots    chan struct{}
@@ -58,7 +59,7 @@ func NewServer(c Config, reader client.Reader, writer client.Client, repo artifa
 		return nil, err
 	}
 	get := delivery.NewGET(repo, reader)
-	server := &Server{slots: make(chan struct{}, 64), Config: c, Reader: reader, Client: writer, Repository: repo, GET: get, POST: delivery.NewPOST(get), Identity: &deviceidentity.Service{Reader: reader, Writer: writer, Store: repo}, base: base, location: location}
+	server := &Server{slots: make(chan struct{}, 64), Config: c, Reader: reader, Client: writer, Repository: repo, GET: get, POST: delivery.NewPOST(get), Identity: &deviceidentity.Service{Reader: reader, Writer: writer, Store: repo}, base: base, location: location, now: time.Now}
 	for i := range server.gates {
 		server.gates[i] = make(chan struct{}, 1)
 	}

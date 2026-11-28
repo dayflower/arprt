@@ -11,7 +11,7 @@ func overlayLocation(name string) (*time.Location, error) {
 	if name == "" {
 		name = "UTC"
 	}
-	if name == "Local" || strings.HasPrefix(name, "+") || strings.HasPrefix(name, "-") {
+	if !explicitTimeZone(name) {
 		return nil, errors.New("overlay time zone must be an explicit IANA name")
 	}
 	location, err := time.LoadLocation(name)
@@ -19,4 +19,8 @@ func overlayLocation(name string) (*time.Location, error) {
 		return nil, errors.New("invalid overlay time zone")
 	}
 	return location, nil
+}
+
+func explicitTimeZone(name string) bool {
+	return name != "" && name != "Local" && !strings.HasPrefix(name, "+") && !strings.HasPrefix(name, "-")
 }

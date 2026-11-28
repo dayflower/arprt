@@ -165,8 +165,8 @@ func Observe(h map[string]string) Observation {
 type DisplayResponse struct {
 	deliveryResult  string // Internal provenance, never serialized.
 	Status          int    `json:"status"`
-	ImageURL        string `json:"image_url"`
-	Filename        string `json:"filename"`
+	ImageURL        string `json:"image_url,omitempty"`
+	Filename        string `json:"filename,omitempty"`
 	RefreshRate     int    `json:"refresh_rate"`
 	ImageURLTimeout int    `json:"image_url_timeout"`
 	UpdateFirmware  bool   `json:"update_firmware"`

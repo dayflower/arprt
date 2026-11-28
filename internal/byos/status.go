@@ -26,6 +26,7 @@ type observedDisplay struct {
 	target    render.ResolvedTarget
 	targetErr error
 	seen      metav1.Time
+	sleep     sleepSchedule
 }
 
 // observeDisplay owns capabilities, telemetry, AuthenticationReady,
@@ -34,6 +35,7 @@ func (s *Server) observeDisplay(ctx context.Context, d *api.ArprtDevice, o Obser
 	now := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
 	var target render.ResolvedTarget
 	var targetErr error
+	sleep := newSleepSchedule(d.Spec.Sleep)
 	if err := s.mutate(ctx, d, func(current *api.ArprtDevice) {
 		// A slower earlier request cannot overwrite later observations.
 		if current.Status.LastSeenAt != nil && current.Status.LastSeenAt.After(now.Time) {
@@ -83,10 +85,15 @@ func (s *Server) observeDisplay(ctx context.Context, d *api.ArprtDevice, o Obser
 		if len(o.Invalid) > 0 {
 			condition(current, "TelemetryValid", false, "InvalidTelemetry", "Invalid fields omitted: "+strings.Join(o.Invalid, ", "))
 		}
+		if current.Spec.Sleep != nil && sleep.location == nil {
+			condition(current, "SleepScheduleValid", false, "InvalidSleepSchedule", "Check spec.sleep times and explicit IANA time zone")
+		} else {
+			meta.RemoveStatusCondition(&current.Status.Conditions, "SleepScheduleValid")
+		}
 	}); err != nil {
 		return observedDisplay{}, err
 	}
-	return observedDisplay{target: target, targetErr: targetErr, seen: *d.Status.LastSeenAt}, nil
+	return observedDisplay{target: target, targetErr: targetErr, seen: *d.Status.LastSeenAt, sleep: sleep}, nil
 }
 
 // mutate reads each retry directly and patches only status with a resourceVersion

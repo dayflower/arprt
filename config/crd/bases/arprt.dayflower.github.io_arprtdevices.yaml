@@ -44,8 +44,8 @@ spec:
           metadata:
             type: object
           spec:
-            description: ArprtDeviceSpec declares authentication, assignment and desired
-              display overrides.
+            description: ArprtDeviceSpec declares authentication, assignment and display
+              preferences.
             properties:
               authSecretRef:
                 description: AuthSecretRef names the same-namespace Secret holding
@@ -185,6 +185,33 @@ spec:
                 required:
                 - name
                 type: object
+              sleep:
+                description: Sleep sets a daily display pause for this device. Omit
+                  it to poll normally.
+                properties:
+                  end:
+                    description: End is the exclusive local end time. An earlier time
+                      ends on the following day.
+                    pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+                    type: string
+                  start:
+                    description: Start is the inclusive local start time in 24-hour
+                      HH:MM format.
+                    pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+                    type: string
+                  timeZone:
+                    description: TimeZone is an explicit IANA time zone such as Asia/Tokyo.
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - end
+                - start
+                - timeZone
+                type: object
+                x-kubernetes-validations:
+                - message: sleep start and end must differ
+                  rule: self.start != self.end
             required:
             - authSecretRef
             type: object
