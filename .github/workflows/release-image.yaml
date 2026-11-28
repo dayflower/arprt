@@ -309,8 +309,8 @@ jobs:
       - id: index
         name: Assemble and record multi-platform index
         run: |
+          # Docker Engine can push Docker manifests, whose lists do not support OCI annotations.
           docker buildx imagetools create --tag "$IMAGE:$RELEASE_TAG" \
-            --annotation 'index:org.opencontainers.image.description=ARPRT is an independent, unofficial Kubernetes controller for TRMNL BYOS. It is not affiliated with or endorsed by TRMNL.' \
             "$IMAGE:$RELEASE_TAG-amd64" "$IMAGE:$RELEASE_TAG-arm64"
           docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE:$RELEASE_TAG" > /tmp/image-index.json
           digest=$(python3 -c 'import json; print(json.load(open("/tmp/image-index.json"))["digest"])')
