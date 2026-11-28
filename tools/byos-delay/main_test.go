@@ -23,29 +23,41 @@ func TestDelayedCancellation(t *testing.T) {
 	}
 }
 
-func TestPollingOverride(t *testing.T) {
+func TestDisplayOverride(t *testing.T) {
 	for _, test := range []struct {
-		path string
-		code int
-		body string
-		want string
+		name      string
+		method    string
+		path      string
+		code      int
+		seconds   int
+		omitImage bool
+		body      string
+		want      string
 	}{
-		{"/api/display", 200, `{"status":0,"refresh_rate":300,"filename":"fixture.png"}`, `{"filename":"fixture.png","refresh_rate":5,"status":0}`},
-		{"/api/display", 200, `{"status":202}`, `{"status":202}`},
-		{"/api/display", 401, `{"status":401}`, `{"status":401}`},
-		{"/images/fixture.png", 200, "unchanged image bytes", "unchanged image bytes"},
-		{"/api/setup", 200, `{"api_key":"synthetic-token"}`, `{"api_key":"synthetic-token"}`},
+		{"polling override", http.MethodGet, "/api/display", 200, 5, false,
+			`{"status":0,"refresh_rate":300,"filename":"fixture.png"}`, `{"filename":"fixture.png","refresh_rate":5,"status":0}`},
+		{"image omission", http.MethodGet, "/api/display", 200, 0, true,
+			`{"status":0,"refresh_rate":300,"image_url":"https://example.test/fixture.png","filename":"fixture.png"}`, `{"refresh_rate":300,"status":0}`},
+		{"combined overrides", http.MethodGet, "/api/display", 200, 30, true,
+			`{"status":0,"refresh_rate":300,"image_url":"https://example.test/fixture.png","filename":"fixture.png"}`, `{"refresh_rate":30,"status":0}`},
+		{"pending", http.MethodGet, "/api/display", 200, 5, true, `{"status":202}`, `{"status":202}`},
+		{"unauthorized", http.MethodGet, "/api/display", 401, 5, true, `{"status":401}`, `{"status":401}`},
+		{"image route", http.MethodGet, "/images/fixture.png", 200, 5, true, "unchanged image bytes", "unchanged image bytes"},
+		{"setup route", http.MethodGet, "/api/setup", 200, 5, true, `{"api_key":"synthetic-token"}`, `{"api_key":"synthetic-token"}`},
+		{"other method", http.MethodPost, "/api/display", 200, 5, true, "unchanged response", "unchanged response"},
 	} {
-		response := &http.Response{StatusCode: test.code, Header: make(http.Header),
-			Request: httptest.NewRequest(http.MethodGet, test.path, nil), Body: io.NopCloser(strings.NewReader(test.body))}
-		if err := pollingOverride("/api/display", 5)(response); err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil || string(body) != test.want {
-			t.Fatalf("polling override: got=%q want=%q error=%v", body, test.want, err)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			response := &http.Response{StatusCode: test.code, Header: make(http.Header),
+				Request: httptest.NewRequest(test.method, test.path, nil), Body: io.NopCloser(strings.NewReader(test.body))}
+			if err := displayOverride("/api/display", test.seconds, test.omitImage)(response); err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(response.Body)
+			response.Body.Close()
+			if err != nil || string(body) != test.want {
+				t.Fatalf("display override: got=%q want=%q error=%v", body, test.want, err)
+			}
+		})
 	}
 }
 

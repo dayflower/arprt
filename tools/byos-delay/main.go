@@ -26,9 +26,13 @@ func main() {
 	path := flag.String("display-path", "/arprt/devices/arprt/delay-probe/api/display", "exact display path received after any proxy prefix stripping")
 	upstream := flag.String("upstream", "", "optional disposable BYOS controller origin; preserve the incoming path")
 	refresh := flag.Int("refresh-seconds", 0, "optional successful display polling interval override for an isolated device test (0 disables)")
+	omitImage := flag.Bool("omit-image", false, "omit image_url and filename from successful display responses for an isolated device test")
 	flag.Parse()
-	if *delay < 0 || *delay > 27*time.Second || *path == "" || !byos.CleanPath(*path) || *refresh < 0 || *refresh > 3600 || (*refresh != 0 && *upstream == "") {
-		log.Fatal("invalid delay or display path")
+	if *delay < 0 || *delay > 27*time.Second || *path == "" || !byos.CleanPath(*path) || *refresh < 0 || *refresh > 3600 {
+		log.Fatal("invalid delay, display path, or refresh interval")
+	}
+	if (*refresh != 0 || *omitImage) && *upstream == "" {
+		log.Fatal("refresh-seconds and omit-image require an upstream controller")
 	}
 	var next http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != *path || r.Method != http.MethodGet {
@@ -46,8 +50,8 @@ func main() {
 		}
 		u.Path = ""
 		proxy := httputil.NewSingleHostReverseProxy(u)
-		if *refresh != 0 {
-			proxy.ModifyResponse = pollingOverride(*path, *refresh)
+		if *refresh != 0 || *omitImage {
+			proxy.ModifyResponse = displayOverride(*path, *refresh, *omitImage)
 		}
 		proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 			// Do not expose upstream addresses or request headers in probe logs.
@@ -64,11 +68,11 @@ func main() {
 	}
 }
 
-// pollingOverride affects only successful display JSON on the probe path. It
+// displayOverride affects only successful display JSON on the probe path. It
 // leaves pairing, pending, authentication failures and image bytes untouched.
-func pollingOverride(path string, seconds int) func(*http.Response) error {
+func displayOverride(path string, seconds int, omitImage bool) func(*http.Response) error {
 	return func(response *http.Response) error {
-		if response.Request.URL.Path != path || response.StatusCode != http.StatusOK {
+		if response.Request.Method != http.MethodGet || response.Request.URL.Path != path || response.StatusCode != http.StatusOK {
 			return nil
 		}
 		body, err := io.ReadAll(io.LimitReader(response.Body, (64<<10)+1))
@@ -81,7 +85,13 @@ func pollingOverride(path string, seconds int) func(*http.Response) error {
 			return fmt.Errorf("invalid probe display JSON")
 		}
 		if string(value["status"]) == "0" {
-			value["refresh_rate"] = json.RawMessage(fmt.Sprint(seconds))
+			if seconds != 0 {
+				value["refresh_rate"] = json.RawMessage(fmt.Sprint(seconds))
+			}
+			if omitImage {
+				delete(value, "image_url")
+				delete(value, "filename")
+			}
 			body, err = json.Marshal(value)
 			if err != nil {
 				return err
