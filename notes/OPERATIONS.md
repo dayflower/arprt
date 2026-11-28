@@ -338,6 +338,23 @@ and the end uses its last occurrence. Windows that collapse to zero length are
 skipped, and adjoining or overlapping windows are treated as one pause. Polling
 intervals reflect elapsed time, including changes in the local UTC offset.
 
+Enable the following Screen settings to display the planned wake time on a
+sleeping Device.
+
+```yaml
+spec:
+  overlay:
+    enabled: true
+    showSleepState: true
+```
+
+The Screen setting is read on each sleep request. The last compatible normal
+delivery must have a recorded overlay and an available base image. The added
+label shows the wake time in the Device sleep time zone, for example
+`SLEEP 06:00`. If the overlay cannot be reproduced or does not fit, the
+response keeps the current image on the device. The first successful ordinary
+delivery after sleep removes the label.
+
 The [image-free response probe](DEVELOP.md#delayed-display-transport-probe) on
 TRMNL OG / firmware 1.8.17 preserved the panel on timer wake. Manual wake on
 that unit displayed the TRMNL logo while adopting the next polling interval.
@@ -401,7 +418,7 @@ access with your network policy. Do not expose this endpoint on the BYOS proxy.
 | `arprt_artifact_oldest_age_seconds` | Oldest latest successful artifact |
 | `arprt_storage_bytes`, `arprt_storage_free_bytes`, `arprt_storage_limit_bytes` | Managed logical usage, filesystem availability and configured admission limit |
 | `arprt_storage_errors_total`, `arprt_collection_failures_total` | Storage faults and invalid/unavailable completed output |
-| `arprt_overlay_fallbacks_total` | Overlay candidates falling back to their validated base after drawing/cache/persistence failure |
+| `arprt_overlay_fallbacks_total` | Ordinary overlay candidates falling back to their validated base and Sleep candidates falling back to display retention after image processing, storage or issuance failures |
 | `arprt_maintenance_total` | Successful/failed maintenance passes |
 
 Application metric labels never contain resource names, UIDs, target hashes,

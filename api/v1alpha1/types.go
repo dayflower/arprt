@@ -271,6 +271,9 @@ type ScreenOverlay struct {
 	// Enabled opts new deliveries into controller-drawn overlays.
 	// +kubebuilder:default=false
 	Enabled bool `json:"enabled,omitempty"`
+	// ShowSleepState adds the local wake time to the last recorded overlay during device sleep.
+	// +kubebuilder:default=false
+	ShowSleepState bool `json:"showSleepState,omitempty"`
 	// Items omitted selects all items; an explicit empty array draws nothing.
 	// A pointer preserves empty arrays through JSON and Kubernetes round trips.
 	// +kubebuilder:validation:MaxItems=3

@@ -29,3 +29,22 @@ var charging = [iconSize]uint32{0, 0, 0x3fffc, 0x3fffc, 0x3030c, 0x3070c, 0x30e0
 // nine-pixel-high arrowhead and two-row break above the trailing arc keep its
 // direction distinct at native size on a monochrome panel.
 var update = [iconSize]uint32{0x0, 0x0, 0x60, 0xc70, 0x3ff8, 0x7ffc, 0xe07f, 0xc07e, 0xc07c, 0xc070, 0xc060, 0xc000, 0xe000, 0x7038, 0x3ff0, 0xfc0, 0x0, 0x0}
+
+// Draw SLEEP in the same cell spacing and 14-pixel ink height as the time.
+var sleepLetters = [...][7]uint8{
+	{0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110}, // S
+	{0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111}, // L
+	{0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111}, // E
+	{0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111}, // E
+	{0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000}, // P
+}
+
+const sleepLabelWidth = len(sleepLetters)*12 + 6
+
+func sleepLabelPixel(x, y int) bool {
+	letter, column := x/12, x%12
+	if letter >= len(sleepLetters) || column >= 10 || y < 2 || y >= 16 {
+		return false
+	}
+	return sleepLetters[letter][(y-2)/2]&(1<<uint(4-column/2)) != 0
+}

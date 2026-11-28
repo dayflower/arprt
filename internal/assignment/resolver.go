@@ -195,6 +195,16 @@ func (set Set) Candidates(first Entry) []Entry {
 // Revision binds the complete candidate definitions without changing the
 // membership fingerprint used to choose the next turn.
 func (set Set) Revision() (string, error) {
+	return set.revision(false)
+}
+
+// LegacyRevision recognizes Skip turns issued before candidate validity was
+// based on normalized input revisions.
+func (set Set) LegacyRevision() (string, error) {
+	return set.revision(true)
+}
+
+func (set Set) revision(legacy bool) (string, error) {
 	ids := []string{set.Fingerprint}
 	for _, entry := range set.Entries {
 		s := entry.Screen
@@ -202,7 +212,11 @@ func (set Set) Revision() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		ids = append(ids, string(s.UID), strconv.FormatInt(s.Generation, 10), r)
+		ids = append(ids, string(s.UID))
+		if legacy {
+			ids = append(ids, strconv.FormatInt(s.Generation, 10))
+		}
+		ids = append(ids, r)
 	}
 	b, err := json.Marshal(ids)
 	if err != nil {

@@ -114,6 +114,11 @@ spec:
                     format: int32
                     minimum: 1
                     type: integer
+                  showSleepState:
+                    default: false
+                    description: ShowSleepState adds the local wake time to the last
+                      recorded overlay during device sleep.
+                    type: boolean
                 type: object
                 x-kubernetes-validations:
                 - message: position must be omitted when cycleCorners is true

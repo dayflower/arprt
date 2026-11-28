@@ -43,6 +43,9 @@ func InputRevision(spec api.ArprtScreenSpec) (string, error) {
 		return "", err
 	}
 	s.Overlay = EffectiveOverlay(s.Overlay)
+	if s.Overlay != nil {
+		s.Overlay.ShowSleepState = false
+	}
 	if s.Source.HTTP != nil && s.Source.HTTP.Method == "" {
 		s.Source.HTTP.Method = "GET"
 	}

@@ -283,7 +283,7 @@ func (r *Reconciler) reconcilePair(ctx context.Context, req ctrl.Request, screen
 			}
 			wanted.Sequence = max(wanted.Sequence, sequence)
 		}
-		if wanted.Trigger == Scheduled && old.Fresh(wanted.Unit, wanted.Revision) && old.ScreenGeneration == wanted.ScreenGeneration {
+		if wanted.Trigger == Scheduled && old.Fresh(wanted.Unit, wanted.Revision) {
 			interval, _ := screen.EffectiveInterval(s.Spec)
 			wanted.Due = old.RenderedAt.Add(interval)
 		}

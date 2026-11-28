@@ -212,10 +212,11 @@ provenance. Caches do not grant issuance authorization.
 [screen normalization](../internal/screen/input.go) applies omitted defaults and
 fixed item order, preserves empty selections, and ignores disabled settings.
 Screens without overlays keep their old revisions. Enabled overlay edits are
-part of the definition revision; telemetry, actual corner and controller time
-zone are not base input. [overlay](../internal/overlay/overlay.go) has no HTTP or
-Kubernetes dependencies and draws a vendored CC0 Home Video font and original
-icons on validated PNGs. A clockwise arrow prefixes the render timestamp to
+part of the definition revision, excluding `showSleepState`. Telemetry, actual
+corner and controller time zone are also excluded.
+[overlay](../internal/overlay/overlay.go) has no HTTP or Kubernetes dependencies
+and draws a vendored CC0 Home Video font and original icons on validated PNGs.
+A clockwise arrow prefixes the render timestamp to
 identify image generation time; it is part of the timestamp item and does not
 change the UTC provenance or display time-zone rules. The content row has fixed two-pixel white padding on all sides, scaled with
 the bitmap. The padded row fits within all four Device safe-area boundaries and
@@ -237,6 +238,17 @@ exact-target/identity/token checks. Compositing/cache persistence failures selec
 the validated base. Issue or required state-write failures return 503. Base
 render errors and best-effort rendering reports stay independent of composites.
 Replay bypasses drawing and keeps the committed bytes, filename and ServedAt.
+
+An opted-in Sleep image reuses the recorded normal base and drawing, including
+the original timestamp, icon levels, corner and scale. It adds the resolved
+wake time in the Device sleep zone to the same row. The derived cache key
+includes that visible time alongside the existing base and drawing identity.
+Before UID-scoped issuance, BYOS repeats the normal authorization and
+compatibility checks and confirms the active sleep window. Unavailable or
+incompatible inputs, composition and storage failures leave the panel on the
+current image. Sleep issuance uses the ordinary immutable-image retention
+rules and preserves base latest, corner, renderer state and the normal delivery
+observation.
 
 One authoritative PVC corner record belongs to each device UID, shared across
 cycling Screens and preserved across assignment/definition changes. New drawn
@@ -284,6 +296,9 @@ issuance time, delivery result (`ready`, `stale`, `unknown`), observed rendering
 result (`ready`, `failed`, `pending`, `unknown`) and, for cycling,
 the complete committed turn including its entry position. This is internal PVC
 metadata, not public CRD state.
+When an overlay was drawn, the record includes its base artifact reference and
+normalized drawing. Old records can omit both. The observation adds no GC root
+for the base or composite.
 It contains no credentials or MAC. Recreating a resource name never transfers
 its observation to the replacement UID.
 

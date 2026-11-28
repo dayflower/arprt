@@ -225,6 +225,10 @@ Release preparation and publication use software validation and do not include
 physical-device testing. Publishing an image or chart does not extend the
 recorded hardware verification below.
 
+The image-free response probe was observed on TRMNL OG / firmware 1.8.17.
+Physical acceptance of scheduled Sleep overlays on that combination is pending.
+See [device sleep](notes/OPERATIONS.md#device-sleep).
+
 Runtime model profiles include OG and reTerminal E1001–E1004 with gray4, gray16
 and Spectra 6 outputs. These profiles are source reviewed and software tested;
 full physical acceptance remains pending. E1002 has

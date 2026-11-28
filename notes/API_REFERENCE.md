@@ -312,6 +312,7 @@ Validation failure messages:
 | `items` | array of string | No | — | Items omitted selects all items; an explicit empty array draws nothing. A pointer preserves empty arrays through JSON and Kubernetes round trips. Maximum items: 3. Each item: Allowed: `"timestamp"`, `"battery"`, `"wifi"`. |
 | `position` | string | No | — | Position is defaulted to top-right internally, never by admission. Allowed: `"top-right"`, `"bottom-right"`, `"bottom-left"`, `"top-left"`. |
 | `scale` | integer (int32) | No | — | Scale omitted selects automatic scaling using physical dimensions. Minimum: 1. |
+| `showSleepState` | boolean | No | `false` | ShowSleepState adds the local wake time to the last recorded overlay during device sleep. |
 
 ### ArprtScreen v1alpha1 spec.source
 

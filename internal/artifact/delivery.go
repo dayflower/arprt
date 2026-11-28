@@ -10,6 +10,7 @@ import (
 
 	api "github.com/dayflower/arprt/api/v1alpha1"
 	"github.com/dayflower/arprt/internal/imageprocessing"
+	"github.com/dayflower/arprt/internal/overlay"
 	"github.com/dayflower/arprt/internal/render"
 )
 
@@ -33,6 +34,33 @@ type DeliveryRecord struct {
 	Result           string                 `json:"result"`    // ready, stale or unknown; scoped to this delivery.
 	Rendering        string                 `json:"rendering"` // ready, failed, pending or unknown; never inferred from age.
 	Cycle            *api.ScreenCycleStatus `json:"cycle,omitempty"`
+	Overlay          *DeliveredOverlay      `json:"overlay,omitempty"`
+}
+
+// DeliveredOverlay captures the base and the normalized drawing that produced
+// the recorded normal image. Like its enclosing observation, it is not a GC root.
+type DeliveredOverlay struct {
+	Base    Metadata        `json:"base"`
+	Drawing overlay.Drawing `json:"drawing"`
+}
+
+func (r DeliveryRecord) validOverlay() bool {
+	if r.Overlay == nil {
+		return true
+	}
+	base, drawing := r.Overlay.Base, r.Overlay.Drawing
+	version := overlay.AppearanceVersion
+	if r.Target.Output.IsZero() {
+		version = overlay.LegacyAppearanceVersion
+	}
+	if r.RenderedAt == nil || !base.RenderedAt.Equal(*r.RenderedAt) || base.Unit.ScreenUID != r.ScreenUID ||
+		(base.Unit.DeviceUID != "" && base.Unit.DeviceUID != r.DeviceUID) || base.Unit.ResolvedTarget() != r.Target ||
+		base.Size <= 0 || base.Size >= base.Unit.byteLimit() || base.ContentType != "image/png" || !filenamePattern.MatchString(base.Filename) ||
+		drawing.Version != version || drawing.SleepUntil != "" {
+		return false
+	}
+	_, err := derivedKey(base, drawing)
+	return err == nil
 }
 
 // DeliveryReader deliberately exposes neither issuance nor mutable cache reads.
@@ -52,7 +80,7 @@ func validDelivery(r DeliveryRecord, uid string) bool {
 		r.ScreenName != "" && r.ScreenUID != "" && r.ScreenGeneration > 0 &&
 		digestPattern.MatchString(r.Assignment) && digestPattern.MatchString(r.InputRevision) &&
 		r.Target.Validate() == nil && digestPattern.MatchString(r.ImageDigest) && !r.IssuedAt.IsZero() &&
-		(r.RenderedAt == nil || !r.RenderedAt.IsZero()) &&
+		(r.RenderedAt == nil || !r.RenderedAt.IsZero()) && r.validOverlay() &&
 		((r.Result == "ready" && r.Rendering == "ready") || (r.Result == "unknown" && r.Rendering == "unknown") ||
 			(r.Result == "stale" && (r.Rendering == "failed" || r.Rendering == "pending" || r.Rendering == "unknown"))) &&
 		(r.Cycle == nil || (validTurn(r.Cycle) && r.Cycle.ImageDigest == r.ImageDigest && r.Cycle.ScreenUID == r.ScreenUID && r.Cycle.Assignment == r.Assignment && r.Cycle.InputRevision == r.InputRevision &&
