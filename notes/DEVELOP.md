@@ -581,6 +581,34 @@ controller's global configuration or other devices. Remove the probe and
 observe another normal successful poll to restore the controller's original
 refresh interval on the device. Keep this override confined to the test device.
 
+To probe display retention on a registered TRMNL OG running firmware 1.8.17,
+start the harness on the isolated route with `-delay=0s`, `-refresh-seconds=120`,
+and `-omit-image`, using the upstream controller and display path described above.
+The probe removes `image_url` and `filename` from HTTP 200 / JSON `status: 0`
+display responses and returns the chosen `refresh_rate` in seconds. Without a
+polling override it preserves the upstream `refresh_rate`.
+
+First obtain a normal image with the omission flag disabled. Then switch the
+isolated route to the omission probe before the next timer wake. Observe the
+panel and correlate display request times and image fetches in the proxy logs.
+Verify whether the timer wake keeps the panel unchanged, skips the image fetch,
+and schedules the next display request using the probe interval. Repeat with a
+manual wake during the interval and record any firmware-driven panel activity
+separately. Restore normal responses and observe the next timer wake and
+successful image delivery. Record timer and manual results before implementing
+the public device sleep configuration.
+
+On 2026-11-28 (JST), a registered TRMNL OG reporting firmware `1.8.17`
+received image-free responses with `refresh_rate: 120` through its TLS Gateway
+route. The timer wake preserved the panel without a visible refresh, and the
+next display request arrived 127 seconds later. A manual wake changed the panel
+to a screen with only the TRMNL logo in the lower-right corner, and the next
+timer request arrived 125 seconds later. Gateway logs showed no image requests
+during either observation. Removing the probe restored successful display and
+image requests at the next timer wake. This exercise covered the probe response
+and timer behavior. The controller's scheduled sleep windows require their own
+end-to-end check.
+
 Before observing the device, prepare a valid cached image on the disposable
 controller so renderer execution does not obscure the transport delay. Compare
 no delay and the revised 10/13-second boundaries, including wrong-token rejection
