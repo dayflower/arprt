@@ -1,6 +1,6 @@
 dependencies:
 - name: arprt-crds
   repository: file://../arprt-crds
-  version: 0.5.1
-digest: sha256:7eef6b6a4e0883ab66875a366f012749113bc997e323c63a703c70667774c6be
-generated: "2026-11-08T13:26:02.487406594+09:00"
+  version: 0.6.0
+digest: sha256:684bc73b28f14922675696b4eb35bc9038f86768f14c1283b6fce90fd7a41cf1
+generated: "2026-11-28T22:41:53.837003215+09:00"
