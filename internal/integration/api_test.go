@@ -168,6 +168,49 @@ func TestAPIAndController(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, tc := range []struct {
+		name  string
+		sleep map[string]any
+		valid bool
+	}{
+		{"omitted", nil, true},
+		{"overnight", map[string]any{"start": "22:00", "end": "06:00", "timeZone": "Asia/Tokyo"}, true},
+		{"unresolved-zone", map[string]any{"start": "00:00", "end": "23:59", "timeZone": "Unknown/Zone"}, true},
+		{"missing-start", map[string]any{"end": "06:00", "timeZone": "Asia/Tokyo"}, false},
+		{"missing-end", map[string]any{"start": "22:00", "timeZone": "Asia/Tokyo"}, false},
+		{"missing-zone", map[string]any{"start": "22:00", "end": "06:00"}, false},
+		{"empty-zone", map[string]any{"start": "22:00", "end": "06:00", "timeZone": ""}, false},
+		{"invalid-hour", map[string]any{"start": "24:00", "end": "06:00", "timeZone": "UTC"}, false},
+		{"invalid-minute", map[string]any{"start": "22:00", "end": "06:60", "timeZone": "UTC"}, false},
+		{"missing-zero", map[string]any{"start": "22:00", "end": "6:00", "timeZone": "UTC"}, false},
+		{"equal-boundaries", map[string]any{"start": "06:00", "end": "06:00", "timeZone": "UTC"}, false},
+	} {
+		t.Run("sleep-"+tc.name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": api.GroupVersion.String(), "kind": "ArprtDevice",
+				"metadata": map[string]any{"namespace": "arprt", "name": "sleep-" + tc.name},
+				"spec":     map[string]any{"authSecretRef": map[string]any{"name": "device-auth"}},
+			}}
+			if tc.sleep != nil {
+				if err := unstructured.SetNestedMap(obj.Object, tc.sleep, "spec", "sleep"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := c.Create(ctx, obj, client.FieldValidation(metav1.FieldValidationStrict))
+			if !tc.valid {
+				if !apierrors.IsInvalid(err) {
+					t.Fatalf("expected sleep schema rejection, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Delete(ctx, obj); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 
 	// Unknown source keys cannot survive strict API writes. CRDs normally prune
 	// unknown fields, so every installation/example command uses validation=strict.

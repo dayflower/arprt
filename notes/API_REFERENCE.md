@@ -28,7 +28,7 @@ ArprtDevice represents one physical device, its assignment and observed state.
 
 ### ArprtDevice v1alpha1 spec
 
-ArprtDeviceSpec declares authentication, assignment and desired display overrides.
+ArprtDeviceSpec declares authentication, assignment and display preferences.
 
 Validation failure messages:
 
@@ -46,6 +46,7 @@ Validation failure messages:
 | [`playlistRef`](#arprtdevice-v1alpha1-specplaylistref) | object | No | — | PlaylistRef selects an ordered same-namespace screen cycle. |
 | `rotation` | integer (int32) | No | `0` | Rotation requests clockwise content rotation in degrees. Renderers apply it while preserving the physical display dimensions of the output PNG. Allowed: `0`, `90`, `180`, `270`. |
 | [`screenRef`](#arprtdevice-v1alpha1-specscreenref) | object | No | — | ScreenRef selects one same-namespace Screen, exclusively with playlistRef. Omitting both references enables name-sorted Screen discovery in this namespace. |
+| [`sleep`](#arprtdevice-v1alpha1-specsleep) | object | No | — | Sleep sets a daily display pause for this device. Omit it to poll normally. |
 
 ### ArprtDevice v1alpha1 spec.authSecretRef
 
@@ -112,6 +113,20 @@ Omitting both references enables name-sorted Screen discovery in this namespace.
 | Field | Type | Required | Admission default | Description / constraints |
 | --- | --- | --- | --- | --- |
 | `name` | string | Yes | — | Name identifies an object in this resource namespace. Minimum length: 1. Maximum length: 253. Format is validated by the schema. |
+
+### ArprtDevice v1alpha1 spec.sleep
+
+Sleep sets a daily display pause for this device. Omit it to poll normally.
+
+Validation failure messages:
+
+- sleep start and end must differ
+
+| Field | Type | Required | Admission default | Description / constraints |
+| --- | --- | --- | --- | --- |
+| `end` | string | Yes | — | End is the exclusive local end time. An earlier time ends on the following day. Format is validated by the schema. |
+| `start` | string | Yes | — | Start is the inclusive local start time in 24-hour HH:MM format. Format is validated by the schema. |
+| `timeZone` | string | Yes | — | TimeZone is an explicit IANA time zone such as Asia/Tokyo. Minimum length: 1. Maximum length: 128. |
 
 ### ArprtDevice v1alpha1 status
 

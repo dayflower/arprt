@@ -3,6 +3,7 @@ package byos
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	api "github.com/dayflower/arprt/api/v1alpha1"
 	"github.com/dayflower/arprt/internal/artifact"
@@ -27,7 +28,7 @@ func (s *Server) recoverCorner(ctx context.Context, d *api.ArprtDevice) (artifac
 	if err := s.Reader.Get(ctx, key, &current); err != nil {
 		return r, err
 	}
-	if current.UID != d.UID {
+	if current.UID != d.UID || current.Generation != d.Generation || !reflect.DeepEqual(current.Spec, d.Spec) || !current.DeletionTimestamp.IsZero() {
 		return r, errDisplayPending
 	}
 	*d = current

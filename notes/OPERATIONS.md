@@ -313,10 +313,44 @@ and do not consult `TZ` or host local time. Set
 `helm upgrade`. Changes apply to new deliveries; a committed replay
 keeps its image. Renderer environment and Render Context remain unchanged.
 
+## Device sleep
+
+Set `spec.sleep` on each Device that should pause display polling daily. This
+example pauses from 22:00 to 06:00 the following day in Tokyo, independently of
+the Device's Screen or Playlist assignment.
+
+```yaml
+spec:
+  sleep:
+    start: "22:00"
+    end: "06:00"
+    timeZone: Asia/Tokyo
+```
+
+The controller evaluates the window on each authenticated display request.
+Setting, editing or removing it takes effect on the device's next request. The
+server does not wake the device to apply an edit. The CRD must be updated before
+applying the field. Use an explicit IANA zone from the embedded time-zone data.
+
+If a local boundary is skipped by a clock change, the window uses the next valid
+local time. When a boundary occurs twice, the start uses its first occurrence
+and the end uses its last occurrence. Windows that collapse to zero length are
+skipped, and adjoining or overlapping windows are treated as one pause. Polling
+intervals reflect elapsed time, including changes in the local UTC offset.
+
+The [image-free response probe](DEVELOP.md#delayed-display-transport-probe) on
+TRMNL OG / firmware 1.8.17 preserved the panel on timer wake. Manual wake on
+that unit displayed the TRMNL logo while adopting the next polling interval.
+See [responses and polling](PROTOCOL.md#responses-and-polling) for timing and
+pending behavior.
+
 ## Conditions
 
 Device conditions report `IdentityReady`, `IdentityUnique`, `AuthenticationReady`,
 `AssignmentReady`, `TargetKnown`, `TelemetryValid`, `RenderReady` and `Ready`.
+`SleepScheduleValid=False` with reason `InvalidSleepSchedule` identifies an
+invalid Device schedule. The next authenticated display request clears it once
+the schedule is corrected or removed.
 Screen `Ready` describes the last render outcome for its current revision, not
 readiness of every pair. Compatible stale output can keep device `Ready=True`
 with `StaleImageAvailable`, while `RenderReady=False` and screen `Ready=False`
@@ -376,13 +410,15 @@ and may identify Kubernetes resource names; request bodies, headers, renderer
 URLs and output contents are excluded. Conditions provide per-resource detail.
 `DeviceSeen` becomes false after three polling intervals (at least two minutes),
 independently of whether a previously delivered e-paper image remains usable.
+A long configured sleep can therefore make a device appear silent during its
+window.
 Device counts, queue depth, artifact age and storage usage refresh each minute;
 render/request counters update on activity. Alert on increasing failure counters,
 old artifacts, silent devices and a queue that does not drain.
 
 ### Delivery and maintenance health
 
-`arprt_deliveries_total` counts each authenticated, routed display response once.
+`arprt_deliveries_total` counts each ordinary authenticated display response once.
 Image responses count after final authorization and required persistence. `ready` includes normal cache
 reuse; `stale` means a previous compatible image was offered after a render failure
 or while an update was pending. `pending` means HTTP 200 with body `status: 202`
@@ -393,8 +429,8 @@ only when the recorded committed turn proves it; equal image bytes alone do not.
 All four series start at zero and reset on process restart.
 
 Joined Skip/OnDemand requests count separately, while internal exploration,
-background rendering, failed authentication, HTTP errors, admission rejections
-and image downloads do not count. A best-effort delivery-record write failure
+background rendering, failed authentication, HTTP errors, admission rejections,
+sleep responses and image downloads do not count. A best-effort delivery-record write failure
 preserves the known classification. No pending observation is written to storage.
 These counters have a different population from `arprt_requests_total`; neither
 counter confirms TCP receipt, download or the device's physical display.

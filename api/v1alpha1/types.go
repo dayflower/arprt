@@ -435,7 +435,7 @@ type DisplayOverride struct {
 // +kubebuilder:validation:XValidation:rule="!(has(self.hardwareID) && has(self.hardwareIDSecretRef))",message="at most one hardware identity source is permitted"
 // +kubebuilder:validation:XValidation:rule="has(self.hardwareID) == has(oldSelf.hardwareID) && (!has(self.hardwareID) || self.hardwareID == oldSelf.hardwareID)",message="hardwareID source is immutable; replace the device to change identity"
 // +kubebuilder:validation:XValidation:rule="has(self.hardwareIDSecretRef) == has(oldSelf.hardwareIDSecretRef) && (!has(self.hardwareIDSecretRef) || self.hardwareIDSecretRef == oldSelf.hardwareIDSecretRef)",message="hardwareIDSecretRef source is immutable; replace the device to change identity"
-// ArprtDeviceSpec declares authentication, assignment and desired display overrides.
+// ArprtDeviceSpec declares authentication, assignment and display preferences.
 type ArprtDeviceSpec struct {
 	// Display overrides individual resolved capabilities; omitted fields use observations or model profiles.
 	Display *DisplayOverride `json:"display,omitempty"`
@@ -457,6 +457,23 @@ type ArprtDeviceSpec struct {
 	ScreenRef *LocalReference `json:"screenRef,omitempty"`
 	// PlaylistRef selects an ordered same-namespace screen cycle.
 	PlaylistRef *LocalReference `json:"playlistRef,omitempty"`
+	// Sleep sets a daily display pause for this device. Omit it to poll normally.
+	Sleep *DeviceSleep `json:"sleep,omitempty"`
+}
+
+// DeviceSleep defines one daily sleep window in local time.
+// +kubebuilder:validation:XValidation:rule="self.start != self.end",message="sleep start and end must differ"
+type DeviceSleep struct {
+	// Start is the inclusive local start time in 24-hour HH:MM format.
+	// +kubebuilder:validation:Pattern=`^([01][0-9]|2[0-3]):[0-5][0-9]$`
+	Start string `json:"start"`
+	// End is the exclusive local end time. An earlier time ends on the following day.
+	// +kubebuilder:validation:Pattern=`^([01][0-9]|2[0-3]):[0-5][0-9]$`
+	End string `json:"end"`
+	// TimeZone is an explicit IANA time zone such as Asia/Tokyo.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	TimeZone string `json:"timeZone"`
 }
 
 // CycleTargetStatus preserves the compact persisted turn shape, independently

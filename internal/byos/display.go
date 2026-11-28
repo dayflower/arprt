@@ -102,12 +102,19 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 			<-gate
 		}
 	}()
-	corner, err := s.recoverCorner(ctx, d)
+	observed, err := s.observeDisplay(ctx, d, o)
 	if err != nil {
 		reply(w, 503, 503)
 		return
 	}
-	observed, err := s.observeDisplay(ctx, d, o)
+	now := s.now()
+	if asleep, end := observed.sleep.at(now); asleep {
+		// Sleep polls update observations only. They never enter recovery,
+		// selection, rendering or delivery reporting for a normal image.
+		jsonResponse(w, http.StatusOK, DisplayResponse{RefreshRate: pollSeconds(now, end), ImageURLTimeout: 10})
+		return
+	}
+	corner, err := s.recoverCorner(ctx, d)
 	if err != nil {
 		reply(w, 503, 503)
 		return
@@ -159,7 +166,7 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 			s.displayError(w, err)
 			return
 		}
-		writeDisplayResponse(w, flight.response)
+		s.writeScheduledDisplay(w, flight.response, observed.sleep)
 		return
 	}
 
@@ -197,6 +204,21 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request, d *api.ArprtDev
 	if err != nil {
 		s.displayError(w, err)
 		return
+	}
+	s.writeScheduledDisplay(w, response, observed.sleep)
+}
+
+func (s *Server) writeScheduledDisplay(w http.ResponseWriter, response DisplayResponse, schedule sleepSchedule) {
+	if response.Status == 0 && schedule.location != nil {
+		now := s.now()
+		asleep, start := schedule.at(now)
+		if asleep {
+			// This delivery began outside sleep. If the boundary passed
+			// during rendering, ask the device to poll again promptly.
+			response.RefreshRate = 1
+		} else if !start.IsZero() {
+			response.RefreshRate = min(response.RefreshRate, pollSeconds(now, start))
+		}
 	}
 	writeDisplayResponse(w, response)
 }
