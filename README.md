@@ -6,6 +6,19 @@ Jobs, and cycle through them with ordered playlists or automatic discovery.
 ARPRT is an independent, unofficial project. It is not affiliated with or
 endorsed by TRMNL.
 
+## Renderers
+
+Build your own renderer as an HTTP endpoint or a Kubernetes Job. You can also
+use renderers maintained by the ARPRT project to display weather forecasts,
+calendar agendas, RSS feeds, photos, Prometheus metrics, or countdowns.
+
+![Weather screen showing current conditions, hourly outlook, and a seven-day forecast](notes/images/weather-renderer.png)
+
+*Example output from the ARPRT-maintained Weather renderer.*
+
+[Build your own renderer](notes/RENDERERS.md) ·
+[Browse ARPRT-maintained renderers](https://github.com/dayflower/arprt-renderers#renderers)
+
 ## Installation and pairing
 
 Install the controller from GHCR with Helm 4. Helm 4.3.0 is verified on Kubernetes
@@ -316,12 +329,7 @@ on a normal timer wake, but may show its Friendly ID screen after a manual or
 power wake; see [pending behavior](notes/PROTOCOL.md#responses-and-polling).
 See [RENDERERS](notes/RENDERERS.md) for installation/execution examples and
 [PROTOCOL](notes/PROTOCOL.md#png-contract) for exact image requirements.
-
-## Official renderers
-
-Official ARPRT renderers are maintained in
-[arprt-renderers](https://github.com/dayflower/arprt-renderers).
-See its README for available renderers and usage instructions.
+See [Renderers](#renderers) for options maintained by the ARPRT project.
 
 ## Display overlays
 
