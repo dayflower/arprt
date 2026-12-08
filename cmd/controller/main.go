@@ -18,6 +18,7 @@ import (
 	"github.com/dayflower/arprt/internal/imageprocessing"
 	"github.com/dayflower/arprt/internal/jobrender"
 	"github.com/dayflower/arprt/internal/maintenance"
+	"github.com/dayflower/arprt/internal/observe"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -26,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	"sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
@@ -44,6 +46,7 @@ func run() error {
 	var storageMax int64
 	var storageReserve uint64
 	var enableSetup, strips, showVersion bool
+	var metricsDeviceTelemetry bool
 	var refresh int
 	var jobConfig jobrender.Config
 	flag.StringVar(&namespace, "namespace", os.Getenv("WATCH_NAMESPACE"), "Required namespace to watch (controller must run in it)")
@@ -60,6 +63,7 @@ func run() error {
 	flag.Int64Var(&jobConfig.DeadlineSeconds, "job-deadline-seconds", 120, "Maximum renderer Job execution duration")
 	flag.IntVar(&jobConfig.MaxActive, "job-concurrency", 4, "Maximum active renderer Jobs")
 	flag.StringVar(&metricsAddress, "metrics-bind-address", "0", "Internal metrics listener; 0 disables it")
+	flag.BoolVar(&metricsDeviceTelemetry, "metrics-device-telemetry", false, "Expose per-device telemetry on the metrics listener")
 	flag.StringVar(&dashboardAddress, "dashboard-bind-address", "0", "Read-only operator dashboard listener; 0 disables it")
 	flag.StringVar(&dashboardBasePath, "dashboard-base-path", "/", "Absolute path for the dashboard UI and API")
 	flag.Int64Var(&storageMax, "storage-max-bytes", 768<<20, "Managed storage admission limit")
@@ -119,6 +123,13 @@ func run() error {
 	if recoveryErr != nil {
 		return fmt.Errorf("delivery recovery failed")
 	}
+	var deviceTelemetry *observe.DeviceTelemetry
+	if metricsDeviceTelemetry && metricsAddress != "0" {
+		deviceTelemetry = &observe.DeviceTelemetry{}
+		if err := metrics.Registry.Register(deviceTelemetry); err != nil {
+			return fmt.Errorf("register device telemetry metrics: %w", err)
+		}
+	}
 	var jobs *jobrender.Reconciler
 	if jobConfig.PVC != "" {
 		jobConfig.Namespace = namespace
@@ -133,7 +144,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		jobs = &jobrender.Reconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Repository: repo, Store: store, Config: jobConfig, Recorder: mgr.GetEventRecorder("job-renderer")}
+		jobs = &jobrender.Reconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Repository: repo, Store: store, Config: jobConfig, Recorder: mgr.GetEventRecorder("job-renderer"), DeviceTelemetry: deviceTelemetry}
 		if err := jobs.SetupWithManager(mgr); err != nil {
 			return err
 		}
@@ -159,7 +170,7 @@ func run() error {
 		server.Jobs = jobs
 	}
 	if jobConfig.PVC == "" {
-		if err := mgr.Add(&maintenance.StorageMaintenance{Reader: mgr.GetAPIReader(), Repository: repo, Namespace: namespace, Refresh: time.Duration(refresh) * time.Second}); err != nil {
+		if err := mgr.Add(&maintenance.StorageMaintenance{Reader: mgr.GetAPIReader(), Repository: repo, Namespace: namespace, Refresh: time.Duration(refresh) * time.Second, DeviceTelemetry: deviceTelemetry}); err != nil {
 			return err
 		}
 	}

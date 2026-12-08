@@ -70,6 +70,8 @@ service:
 # Container listener only; metrics are never exposed by the BYOS Service.
 metrics:
   enabled: true
+  deviceTelemetry:
+    enabled: false
   podMonitor:
     enabled: false
     interval: 30s

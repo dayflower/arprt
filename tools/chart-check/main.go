@@ -167,6 +167,21 @@ func run(helm, packages, promtool string) error {
 	if err := one(original, "Deployment", &originalDeployment); err != nil {
 		return err
 	}
+	const telemetryFlag = "--metrics-device-telemetry"
+	if contains(originalDeployment.Spec.Template.Spec.Containers[0].Args, telemetryFlag) {
+		return fmt.Errorf("default chart enables device telemetry")
+	}
+	telemetry, err := render(helm, "charts/arprt", "home", "custom-space", values, "--set", "metrics.deviceTelemetry.enabled=true")
+	if err != nil {
+		return err
+	}
+	var telemetryDeployment appsv1.Deployment
+	if err := one(telemetry, "Deployment", &telemetryDeployment); err != nil {
+		return err
+	}
+	if !contains(telemetryDeployment.Spec.Template.Spec.Containers[0].Args, telemetryFlag) {
+		return fmt.Errorf("device telemetry flag is missing when enabled")
+	}
 	for _, obj := range original {
 		if obj["kind"] == "PodMonitor" || obj["kind"] == "PrometheusRule" {
 			return fmt.Errorf("default chart creates monitoring resources")

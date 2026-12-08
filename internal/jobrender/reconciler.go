@@ -35,13 +35,14 @@ import (
 )
 
 type Reconciler struct {
-	Client     client.Client
-	Reader     client.Reader
-	Repository artifact.Repository
-	Store      *Store
-	Config     Config
-	Recorder   events.EventRecorder
-	Now        func() time.Time
+	Client          client.Client
+	Reader          client.Reader
+	Repository      artifact.Repository
+	Store           *Store
+	Config          Config
+	Recorder        events.EventRecorder
+	Now             func() time.Time
+	DeviceTelemetry *observe.DeviceTelemetry
 	// TriggerFor overrides the public execution policy in lifecycle tests.
 	TriggerFor func(*api.ArprtScreen) Trigger
 	// mu covers complete reconciliation and maintenance operations so cleanup
@@ -779,7 +780,7 @@ func (r *Reconciler) maintenance(ctx context.Context) error {
 		}
 	}
 	if repository, ok := r.Repository.(*artifact.PVC); ok {
-		return (&maintenance.StorageMaintenance{Reader: r.Reader, Repository: repository, Namespace: r.Config.Namespace, Refresh: r.Config.Refresh}).Collect(ctx, r.now())
+		return (&maintenance.StorageMaintenance{Reader: r.Reader, Repository: repository, Namespace: r.Config.Namespace, Refresh: r.Config.Refresh, DeviceTelemetry: r.DeviceTelemetry}).Collect(ctx, r.now())
 	}
 	return nil
 }
