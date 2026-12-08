@@ -20,11 +20,12 @@ import (
 
 // StorageMaintenance also runs when Job scheduling is disabled.
 type StorageMaintenance struct {
-	Reader     client.Reader
-	Repository *artifact.PVC
-	Namespace  string
-	Refresh    time.Duration
-	now        func() time.Time // Completion clock; defaults to time.Now.
+	Reader          client.Reader
+	Repository      *artifact.PVC
+	Namespace       string
+	Refresh         time.Duration
+	DeviceTelemetry *observe.DeviceTelemetry
+	now             func() time.Time // Completion clock; defaults to time.Now.
 }
 
 func (m *StorageMaintenance) NeedLeaderElection() bool { return false }
@@ -72,6 +73,9 @@ func (m *StorageMaintenance) Collect(ctx context.Context, now time.Time) error {
 	var devices api.ArprtDeviceList
 	if err := m.Reader.List(ctx, &devices, client.InNamespace(m.Namespace)); err != nil {
 		return err
+	}
+	if m.DeviceTelemetry != nil {
+		m.DeviceTelemetry.Update(devices.Items)
 	}
 	uids := map[string]bool{}
 	units := map[artifact.Unit]bool{}

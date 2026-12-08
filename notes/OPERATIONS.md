@@ -260,6 +260,7 @@ metrics on 8082.
 | `--byos-bind-address` | `:8080` | Device listener |
 | `--health-probe-bind-address` | `:8081` | Health/readiness probes |
 | `--metrics-bind-address` | `0` locally; `:8082` in Deployment | Internal metrics listener; `0` disables it |
+| `--metrics-device-telemetry` | `false` | Opt in to device status gauges on the enabled metrics listener |
 | `--dashboard-bind-address` | `0`; `:8083` with `dashboard.enabled: true` | Separate read-only operator listener; `0` disables it |
 | `--dashboard-base-path` | `/` | Absolute dashboard UI/API path; configured by `dashboard.basePath` in Helm |
 | `--storage-max-bytes` | 805306368 (768 MiB) | Managed storage admission limit |
@@ -415,16 +416,22 @@ access with your network policy. Do not expose this endpoint on the BYOS proxy.
 | `arprt_job_queue_depth` | Due persisted pairs awaiting execution, sampled during maintenance |
 | `arprt_devices` | Counts of never-seen, recent and silent devices |
 | `arprt_device_last_seen_max_age_seconds` | Oldest observed device request |
+| `arprt_device_battery_voltage` | Opt-in latest reported battery voltage in volts |
+| `arprt_device_battery_percent` | Opt-in latest reported battery percentage |
+| `arprt_device_last_seen_timestamp_seconds` | Opt-in last observed device activity as Unix seconds |
+| `arprt_device_wifi_rssi_dbm` | Opt-in latest reported Wi-Fi signal strength in dBm |
 | `arprt_artifact_oldest_age_seconds` | Oldest latest successful artifact |
 | `arprt_storage_bytes`, `arprt_storage_free_bytes`, `arprt_storage_limit_bytes` | Managed logical usage, filesystem availability and configured admission limit |
 | `arprt_storage_errors_total`, `arprt_collection_failures_total` | Storage faults and invalid/unavailable completed output |
 | `arprt_overlay_fallbacks_total` | Ordinary overlay candidates falling back to their validated base and Sleep candidates falling back to display retention after image processing, storage or issuance failures |
 | `arprt_maintenance_total` | Successful/failed maintenance passes |
 
-Application metric labels never contain resource names, UIDs, target hashes,
-MACs, URLs, credentials or telemetry. Logs and Events describe fixed outcomes
-and may identify Kubernetes resource names; request bodies, headers, renderer
-URLs and output contents are excluded. Conditions provide per-resource detail.
+By default, application metric labels exclude resource names, UIDs, target
+hashes, MACs, URLs, credentials and telemetry. Opt-in device telemetry permits
+resource names and namespaces on the four device gauges above. Logs and Events
+describe fixed outcomes and may identify Kubernetes resource names; request
+bodies, headers, renderer URLs and output contents are excluded. Conditions
+provide per-resource detail.
 `DeviceSeen` becomes false after three polling intervals (at least two minutes),
 independently of whether a previously delivered e-paper image remains usable.
 A long configured sleep can therefore make a device appear silent during its
@@ -432,6 +439,37 @@ window.
 Device counts, queue depth, artifact age and storage usage refresh each minute;
 render/request counters update on activity. Alert on increasing failure counters,
 old artifacts, silent devices and a queue that does not drain.
+
+### Per-device telemetry
+
+Enable `--metrics-device-telemetry` with an active metrics listener, or set
+`metrics.deviceTelemetry.enabled: true` in the chart. Each controller watches
+one namespace. On these gauges, `device` is the user-chosen ArprtDevice
+resource name and `device_namespace` is its namespace. The number of exposed
+series per gauge is bounded by the number of ArprtDevice resources in the
+watched namespace. Labels carry only Kubernetes resource metadata here.
+
+The minute-scheduled storage maintenance pass reads device status with or
+without renderer Jobs. Each gauge appears only when its field has an
+observation. Battery percentage comes exclusively from the reported percentage.
+A silent device keeps its last value and its last-seen timestamp. After a device
+is deleted, the next successful device list removes its series from the
+endpoint. Previously scraped samples remain queryable within Prometheus
+retention.
+
+Use a three-day trend to find devices seen in the past hour whose voltage is
+projected to be below 3.4 V in seven days:
+
+```promql
+predict_linear(arprt_device_battery_voltage[3d], 7 * 86400) < 3.4
+  and (time() - arprt_device_last_seen_timestamp_seconds < 3600)
+```
+
+Find devices whose last observed activity was at least an hour ago:
+
+```promql
+time() - arprt_device_last_seen_timestamp_seconds >= 3600
+```
 
 ### Delivery and maintenance health
 

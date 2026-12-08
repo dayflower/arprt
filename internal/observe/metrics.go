@@ -1,9 +1,12 @@
-// Package observe defines metrics with a fixed, bounded label vocabulary.
+// Package observe defines metrics with a fixed, bounded label vocabulary by
+// default. Opt-in device telemetry uses ArprtDevice names and namespaces.
 package observe
 
 import (
+	"sync"
 	"time"
 
+	api "github.com/dayflower/arprt/api/v1alpha1"
 	"github.com/prometheus/client_golang/prometheus"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 )
@@ -50,4 +53,62 @@ func Render(transport string, started time.Time, err error) {
 func MaintenanceSucceeded(completed time.Time) {
 	Maintenance.WithLabelValues("success").Inc()
 	MaintenanceLastSuccess.Set(float64(completed.UnixNano()) / 1e9)
+}
+
+var (
+	deviceTelemetryLabels = []string{"device", "device_namespace"}
+	deviceBatteryVoltage  = prometheus.NewDesc("arprt_device_battery_voltage", "Last reported battery voltage in volts.", deviceTelemetryLabels, nil)
+	deviceBatteryPercent  = prometheus.NewDesc("arprt_device_battery_percent", "Last reported battery percentage.", deviceTelemetryLabels, nil)
+	deviceLastSeen        = prometheus.NewDesc("arprt_device_last_seen_timestamp_seconds", "Unix timestamp of last observed device activity.", deviceTelemetryLabels, nil)
+	deviceWiFiRSSI        = prometheus.NewDesc("arprt_device_wifi_rssi_dbm", "Last reported Wi-Fi signal strength in dBm.", deviceTelemetryLabels, nil)
+)
+
+// DeviceTelemetry exposes a complete snapshot of the latest device observations.
+type DeviceTelemetry struct {
+	mu      sync.Mutex
+	samples []prometheus.Metric
+}
+
+func (t *DeviceTelemetry) Describe(ch chan<- *prometheus.Desc) {
+	ch <- deviceBatteryVoltage
+	ch <- deviceBatteryPercent
+	ch <- deviceLastSeen
+	ch <- deviceWiFiRSSI
+}
+
+func (t *DeviceTelemetry) Collect(ch chan<- prometheus.Metric) {
+	t.mu.Lock()
+	samples := t.samples
+	t.mu.Unlock()
+	for _, sample := range samples {
+		ch <- sample
+	}
+}
+
+// Update replaces the scraped gauges after a successful device list. A scrape
+// sees one complete snapshot, including when a device or observation disappears.
+func (t *DeviceTelemetry) Update(devices []api.ArprtDevice) {
+	var samples []prometheus.Metric
+	for _, d := range devices {
+		if !d.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if battery := d.Status.Battery; battery != nil {
+			if battery.Voltage != nil {
+				samples = append(samples, prometheus.MustNewConstMetric(deviceBatteryVoltage, prometheus.GaugeValue, *battery.Voltage, d.Name, d.Namespace))
+			}
+			if battery.Percent != nil {
+				samples = append(samples, prometheus.MustNewConstMetric(deviceBatteryPercent, prometheus.GaugeValue, *battery.Percent, d.Name, d.Namespace))
+			}
+		}
+		if seen := d.Status.LastSeenAt; seen != nil {
+			samples = append(samples, prometheus.MustNewConstMetric(deviceLastSeen, prometheus.GaugeValue, float64(seen.Unix()), d.Name, d.Namespace))
+		}
+		if network := d.Status.Network; network != nil && network.RSSI != nil {
+			samples = append(samples, prometheus.MustNewConstMetric(deviceWiFiRSSI, prometheus.GaugeValue, float64(*network.RSSI), d.Name, d.Namespace))
+		}
+	}
+	t.mu.Lock()
+	t.samples = samples
+	t.mu.Unlock()
 }

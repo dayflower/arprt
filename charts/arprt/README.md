@@ -125,6 +125,7 @@ including IANA zone availability and existing PVC topology. Defaults follow
 | `nodeSelector`, `tolerations` | `{}`, `[]` | Pod scheduling |
 | `service.type`, `service.annotations` | `ClusterIP`, `{}` | BYOS Service configuration |
 | `metrics.enabled` | `true` | Internal port 8082; never added to the BYOS Service |
+| `metrics.deviceTelemetry.enabled` | `false` | Expose device status gauges labeled by ArprtDevice name and namespace |
 | `metrics.podMonitor.enabled` | `false` | Create a same-namespace PodMonitor |
 | `metrics.podMonitor.interval` | `30s` | Positive Prometheus scrape duration |
 | `metrics.podMonitor.additionalLabels` | `{}` | PodMonitor selection labels |
@@ -221,6 +222,12 @@ not add monitoring CRDs to `arprt-crds`. Both resources default to disabled and
 require `metrics.enabled: true` when enabled. Missing CRDs produce normal apply
 errors; templates render offline without API discovery. Metrics remain on the
 private Pod port `metrics` (8082), HTTP `/metrics`, outside the BYOS Service.
+
+Set `metrics.deviceTelemetry.enabled: true` with `metrics.enabled: true` to
+expose per-device battery voltage, battery percentage, last-seen time and
+Wi-Fi RSSI. Gauges use the resource name and namespace and appear for fields
+with observations. This setting works with a PodMonitor or an external scraper.
+See the [telemetry queries](../../notes/OPERATIONS.md#per-device-telemetry).
 
 Enable just collection in private values (replace the illustrative selection
 label with one matched by your Prometheus):
