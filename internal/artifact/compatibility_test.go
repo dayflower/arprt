@@ -193,7 +193,7 @@ func TestStorageAllPalettesAndExclusiveBudgets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			d := overlay.Drawing{Version: "future-encoder-test", Corner: overlay.TopRight, Scale: 1, WiFi: new(int)}
+			d := overlay.Drawing{Version: overlay.AppearanceVersion, Corner: overlay.TopRight, Scale: 1, WiFi: new(int)}
 			derived, unpin, err := repo.StoreDerived(t.Context(), base, d, data)
 			if err != nil {
 				t.Fatal(err)

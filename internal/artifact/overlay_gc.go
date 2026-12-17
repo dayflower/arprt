@@ -5,10 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/dayflower/arprt/internal/observe"
 )
 
-func (s *PVC) validateOverlayRetention(ctx context.Context) error {
+func (s *PVC) validateOverlayRetention(ctx context.Context) (err error) {
+	var stage string
+	defer func() { err = observe.AtMaintenanceStage(stage, err) }()
 	for _, dir := range []string{"corners", "derived"} {
+		stage = "validate-" + dir
 		entries, err := os.ReadDir(filepath.Join(s.root, dir))
 		if err != nil {
 			return err
@@ -21,33 +26,31 @@ func (s *PVC) validateOverlayRetention(ctx context.Context) error {
 				continue
 			}
 			p := filepath.Join(s.root, dir, e.Name())
-			if dir == "corners" {
-				var disk CornerRecord
-				if err := strictRead(p, MaxDeviceRecordBytes, &disk); err != nil {
-					return err
-				}
-				if !validCorner(disk, disk.DeviceUID) {
-					return ErrCorrupt
-				}
-				r, err := s.corner(disk.DeviceUID)
-				if err != nil {
-					return err
-				}
-				if digest([]byte(r.DeviceUID))+".json" != e.Name() {
-					return ErrCorrupt
-				}
-				if r.Pending != nil && r.Pending.TransactionID != "" {
-					return ErrPending
-				}
-
-			} else {
+			if dir == "derived" {
+				// Check readability before collection. Decodable but invalid cache
+				// entries are removed by collectOverlays.
 				var r derivedRecord
 				if err := readJSON(p, &r); err != nil {
 					return err
 				}
-				if !validDerived(r, e.Name()[:len(e.Name())-5]) {
-					return ErrCorrupt
-				}
+				continue
+			}
+			var disk CornerRecord
+			if err := strictRead(p, MaxDeviceRecordBytes, &disk); err != nil {
+				return err
+			}
+			if !validCorner(disk, disk.DeviceUID) {
+				return ErrCorrupt
+			}
+			r, err := s.corner(disk.DeviceUID)
+			if err != nil {
+				return err
+			}
+			if digest([]byte(r.DeviceUID))+".json" != e.Name() {
+				return ErrCorrupt
+			}
+			if r.Pending != nil && r.Pending.TransactionID != "" {
+				return ErrPending
 			}
 		}
 	}
@@ -129,7 +132,8 @@ func (s *PVC) collectOverlays(ctx context.Context, retained map[string]bool, uid
 		if err := readJSON(p, &r); err != nil {
 			return err
 		}
-		if now.Sub(r.LastUsedAt) < 24*time.Hour+time.Minute || pending[r.Output.ImageDigest] || s.pins[r.Output.ImageDigest] > 0 {
+		if validDerived(r, e.Name()[:len(e.Name())-5]) &&
+			(now.Sub(r.LastUsedAt) < 24*time.Hour+time.Minute || pending[r.Output.ImageDigest] || s.pins[r.Output.ImageDigest] > 0) {
 			retained[r.Output.ImageDigest] = true
 		} else if err := os.Remove(p); err != nil {
 			return err

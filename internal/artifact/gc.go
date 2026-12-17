@@ -7,21 +7,27 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/dayflower/arprt/internal/observe"
 )
 
 // Collect removes obsolete selection pointers and unreferenced immutable files.
 // Latest compatible successes and URLs issued within 24h are always retained.
 // keep is computed from uncached current assignments, UIDs and targets.
-func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[string]bool, now time.Time) error {
+func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[string]bool, now time.Time) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	stage := "validate-retention"
+	defer func() { err = observe.AtMaintenanceStage(stage, err) }()
 	if err := s.validateRetention(ctx, now); err != nil {
 		return err
 	}
+	stage = "expire-detached"
 	if err := s.expireDetached(ctx, now); err != nil {
 		return err
 	}
 	retained := map[string]bool{}
+	stage = "collect-latest"
 	latest, err := os.ReadDir(filepath.Join(s.root, "latest"))
 	if err != nil {
 		return err
@@ -44,6 +50,7 @@ func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[
 			return err
 		}
 	}
+	stage = "collect-issued"
 	issued, err := os.ReadDir(filepath.Join(s.root, "issued"))
 	if err != nil {
 		return err
@@ -63,15 +70,19 @@ func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[
 			return err
 		}
 	}
+	stage = "collect-overlays"
 	if err := s.collectOverlays(ctx, retained, deviceUIDs, now); err != nil {
 		return err
 	}
+	stage = "collect-manifests"
 	if err := s.collectManifests(ctx, now); err != nil {
 		return err
 	}
+	stage = "collect-deliveries"
 	if err := s.collectDeliveries(ctx, deviceUIDs, now); err != nil {
 		return err
 	}
+	stage = "collect-blobs"
 	blobs, err := os.ReadDir(filepath.Join(s.root, "blobs"))
 	if err != nil {
 		return err
@@ -113,6 +124,7 @@ func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[
 			}
 		}
 	}
+	stage = "collect-identities"
 	identities, err := os.ReadDir(filepath.Join(s.root, "identities"))
 	if err != nil {
 		return err
@@ -141,6 +153,7 @@ func (s *PVC) Collect(ctx context.Context, keep func(Unit) bool, deviceUIDs map[
 			}
 		}
 	}
+	stage = "collect-orphans"
 	usedNames := map[string]bool{}
 	records, err := os.ReadDir(filepath.Join(s.root, "records"))
 	if err != nil {

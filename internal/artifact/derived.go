@@ -73,7 +73,9 @@ func (s *PVC) FindDerived(ctx context.Context, base Metadata, drawing overlay.Dr
 		return Metadata{}, nil, err
 	}
 	if !validDerived(record, key) {
-		return Metadata{}, nil, s.discardPointer(path)
+		// A successful render can replace this entry atomically. GC also removes
+		// it, so serving a cache miss need not depend on deleting the file.
+		return Metadata{}, nil, ErrNotFound
 	}
 	b, err := s.Read(ctx, record.Output.ImageDigest)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrCorrupt) {
@@ -154,10 +156,12 @@ func (s *PVC) StoreDerived(ctx context.Context, base Metadata, drawing overlay.D
 func validDerived(r derivedRecord, key string) bool {
 	actual, err := derivedKey(r.Base, r.Drawing)
 	version := 1
+	drawingVersion := overlay.LegacyAppearanceVersion
 	if !r.Base.Unit.Output.IsZero() {
 		version = 2
+		drawingVersion = overlay.AppearanceVersion
 	}
-	if err != nil || actual != key || r.Version != version || r.CreatedAt.IsZero() || r.LastUsedAt.IsZero() || !digestPattern.MatchString(r.Output.ImageDigest) || !filenamePattern.MatchString(r.Output.Filename) || r.Output.Size <= 0 || r.Output.Size >= r.Output.Unit.byteLimit() || r.Output.ContentType != "image/png" {
+	if err != nil || actual != key || r.Version != version || r.Drawing.Version != drawingVersion || r.CreatedAt.IsZero() || r.LastUsedAt.IsZero() || !digestPattern.MatchString(r.Output.ImageDigest) || !filenamePattern.MatchString(r.Output.Filename) || r.Output.Size <= 0 || r.Output.Size >= r.Output.Unit.byteLimit() || r.Output.ContentType != "image/png" {
 		return false
 	}
 	expected := r.Base

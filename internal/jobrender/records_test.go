@@ -50,7 +50,11 @@ func TestSchedulerRecordKeyPolicies(t *testing.T) {
 				}
 				wantRejection := key == "wrong" || (key == "legacy" && caller == "maintenance")
 				if wantRejection {
-					if err == nil || err.Error() != "invalid scheduler key" {
+					want := "invalid scheduler key"
+					if caller == "maintenance" {
+						want = "maintain-job-records: " + want
+					}
+					if err == nil || err.Error() != want {
 						t.Fatalf("key must be rejected: %v", err)
 					}
 				} else if err != nil {
@@ -139,9 +143,9 @@ func TestSchedulerCorruptionStopsMaintenanceInEntryOrder(t *testing.T) {
 				}
 				if err := r.maintenance(ctx); err == nil {
 					t.Fatal("scheduler corruption was ignored")
-				} else if damage == "malformed" && err.Error() != "corrupt scheduler metadata" {
+				} else if damage == "malformed" && err.Error() != "maintain-job-records: corrupt scheduler metadata" {
 					t.Fatalf("malformed record error changed: %v", err)
-				} else if damage == "invalid" && err.Error() != "invalid scheduler record" {
+				} else if damage == "invalid" && err.Error() != "maintain-job-records: invalid scheduler record" {
 					t.Fatalf("invalid record error changed: %v", err)
 				}
 				if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {

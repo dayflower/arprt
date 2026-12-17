@@ -621,22 +621,23 @@ func (r *Reconciler) runMaintenance(ctx context.Context) {
 		return
 	}
 	if err != nil {
-		observe.Maintenance.WithLabelValues("failure").Inc()
-		observe.StorageErrors.WithLabelValues("maintenance").Inc()
-		ctrl.LoggerFrom(ctx).Info("Job storage maintenance failed; retained data is protected", "reason", "StorageMaintenanceFailed")
+		maintenance.LogFailure(ctx, "Job storage maintenance failed; retained data is protected", err)
 		return
 	}
 	observe.MaintenanceSucceeded(r.now())
 }
 
-func (r *Reconciler) maintenance(ctx context.Context) error {
+func (r *Reconciler) maintenance(ctx context.Context) (err error) {
+	stage := "lock-job-maintenance"
+	defer func() { err = observe.AtMaintenanceStage(stage, err) }()
 	if err := r.mu.LockContext(ctx); err != nil {
 		return err
 	}
 	defer r.mu.Unlock()
 	active := map[string]bool{}
 	queued := 0
-	err := r.Store.walkRecords(currentPairRecords, func(entry os.DirEntry, st *state) error {
+	stage = "maintain-job-records"
+	err = r.Store.walkRecords(currentPairRecords, func(entry os.DirEntry, st *state) error {
 		if st == nil { // Pending-file policy remains under the maintenance lock.
 			info, err := entry.Info()
 			if err != nil {
@@ -713,6 +714,7 @@ func (r *Reconciler) maintenance(ctx context.Context) error {
 	// Jobs can disappear before their Pods. Keep every remaining run mounted by
 	// a managed Pod visible to GC, even without a scheduler or Job record.
 	var pods corev1.PodList
+	stage = "list-job-pods"
 	if err := r.Reader.List(ctx, &pods, client.InNamespace(r.Config.Namespace), client.MatchingLabels{managedLabel: "true"}); err != nil {
 		return err
 	}
@@ -723,14 +725,17 @@ func (r *Reconciler) maintenance(ctx context.Context) error {
 		}
 	}
 	var jobs batchv1.JobList
+	stage = "list-jobs"
 	if err = r.Reader.List(ctx, &jobs, client.InNamespace(r.Config.Namespace), client.MatchingLabels{managedLabel: "true"}); err != nil {
 		return err
 	}
+	stage = "count-active-jobs"
 	running, err := r.activeSlots(ctx)
 	if err != nil {
 		return err
 	}
 	observe.Jobs.Set(float64(running))
+	stage = "clean-up-jobs"
 	for i := range jobs.Items {
 		job := &jobs.Items[i]
 		id := strings.TrimPrefix(job.Name, "arprt-render-")
@@ -761,6 +766,7 @@ func (r *Reconciler) maintenance(ctx context.Context) error {
 			return err
 		}
 	}
+	stage = "collect-job-runs"
 	runs, err := os.ReadDir(filepath.Join(r.Store.Root, "runs"))
 	if err != nil {
 		return err
@@ -780,6 +786,7 @@ func (r *Reconciler) maintenance(ctx context.Context) error {
 		}
 	}
 	if repository, ok := r.Repository.(*artifact.PVC); ok {
+		stage = "collect-storage"
 		return (&maintenance.StorageMaintenance{Reader: r.Reader, Repository: repository, Namespace: r.Config.Namespace, Refresh: r.Config.Refresh, DeviceTelemetry: r.DeviceTelemetry}).Collect(ctx, r.now())
 	}
 	return nil
