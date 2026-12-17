@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	api "github.com/dayflower/arprt/api/v1alpha1"
 	"github.com/dayflower/arprt/internal/imageprocessing"
+	"github.com/dayflower/arprt/internal/observe"
 	"github.com/dayflower/arprt/internal/overlay"
 	"github.com/dayflower/arprt/internal/render"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -146,6 +148,156 @@ func TestDerivedPinAndIssuedRetention(t *testing.T) {
 		t.Fatal("expired derived bytes retained", err)
 	}
 }
+
+func TestCollectDiscardsLegacyDerivedAndKeepsRetainedBlobs(t *testing.T) {
+	repo, base, drawing, png := derivedFixture(t)
+	ctx := t.Context()
+	issued, release, err := repo.StoreDerived(ctx, base, drawing, png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	key, err := derivedKey(base, drawing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(repo.root, "derived", key+".json")); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := repo.Issue(ctx, "device", issued.ImageDigest, now); err != nil {
+		t.Fatal(err)
+	}
+	if issued.ImageDigest == base.ImageDigest {
+		t.Fatal("test requires separate latest and issued blobs")
+	}
+	legacyDrawing := struct {
+		overlay.Drawing
+		Margin json.RawMessage `json:"margin"`
+	}{drawing, json.RawMessage(`{"top":4,"right":8}`)}
+	legacyDrawing.Version = "bitmap-v2-png-v3-gray4-2bit-palette-v1"
+	for _, output := range []Metadata{base, issued} {
+		// Reproduce the original key format, including the serialized margin.
+		legacyBase := base
+		legacyBase.AttemptID = output.ImageDigest
+		legacyBase.Unit.Output = render.OutputConstraints{PNGByteLimit: 90000, Compatibility: render.OutputCompatibilityVersion}
+		output.AttemptID = legacyBase.AttemptID
+		output.Unit = legacyBase.Unit
+		keyJSON, err := json.Marshal(struct {
+			Base    Metadata
+			Drawing any
+		}{legacyBase, legacyDrawing})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSON(filepath.Join(repo.root, "derived", digest(keyJSON)+".json"), struct {
+			derivedRecord
+			Drawing any `json:"drawing"`
+		}{derivedRecord{Version: 2, Base: legacyBase, Output: output, LastUsedAt: now, CreatedAt: now}, legacyDrawing}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := repo.FindDerived(ctx, legacyBase, legacyDrawing.Drawing); !errors.Is(err, ErrNotFound) {
+			t.Fatal("legacy cache record was not a miss", err)
+		}
+		old := now.Add(-48 * time.Hour)
+		if err := os.Chtimes(filepath.Join(repo.root, "blobs", output.ImageDigest+".png"), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.Collect(ctx, func(Unit) bool { return true }, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(repo.root, "derived"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("legacy records survived: %v, %v", entries, err)
+	}
+	for _, image := range []Metadata{base, issued} {
+		if _, err := repo.Read(ctx, image.ImageDigest); err != nil {
+			t.Fatal("collection removed a retained blob", err)
+		}
+	}
+}
+
+func TestInvalidDerivedCacheMissAndCollection(t *testing.T) {
+	repo, base, drawing, png := derivedFixture(t)
+	ctx := t.Context()
+	output, release, err := repo.StoreDerived(ctx, base, drawing, png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	key, err := derivedKey(base, drawing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	path := filepath.Join(repo.root, "derived", key+".json")
+	invalid := derivedRecord{Version: 1, Base: base, Drawing: drawing, Output: output, LastUsedAt: now, CreatedAt: now}
+	invalid.Output.ImageDigest = "invalid"
+	if err := writeJSON(path, invalid); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.FindDerived(ctx, base, drawing); !errors.Is(err, ErrNotFound) {
+		t.Fatal("invalid cache record was not a miss", err)
+	}
+	invalid.Output = output
+	wrongKeyPath := filepath.Join(repo.root, "derived", "wrong-key.json")
+	if err := writeJSON(wrongKeyPath, invalid); err != nil {
+		t.Fatal(err)
+	}
+	unknown := invalid
+	unknown.Drawing.Version = "unknown"
+	unknownKey, err := derivedKey(base, unknown.Drawing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknownPath := filepath.Join(repo.root, "derived", unknownKey+".json")
+	if err := writeJSON(unknownPath, unknown); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(path, invalid); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Collect(ctx, func(Unit) bool { return true }, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, obsolete := range []string{wrongKeyPath, unknownPath} {
+		if _, err := os.Stat(obsolete); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("invalid cache record survived", err)
+		}
+	}
+	if _, release, err := repo.FindDerived(ctx, base, drawing); err != nil {
+		t.Fatal("valid cache record lost", err)
+	} else {
+		release()
+	}
+}
+
+func TestCollectPreservesUnreadableDerivedRecords(t *testing.T) {
+	for name, contents := range map[string]string{
+		"invalid-json": "{",
+		"oversized":    strings.Repeat(" ", 65537),
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, err := NewPVC(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(repo.root, "derived", "unreadable.json")
+			if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err = repo.Collect(t.Context(), func(Unit) bool { return false }, nil, time.Now())
+			if !errors.Is(err, ErrCorrupt) || observe.MaintenanceStage(err) != "validate-derived" {
+				t.Fatal("expected derived validation failure", err)
+			}
+			if b, err := os.ReadFile(path); err != nil || string(b) != contents {
+				t.Fatal("unreadable cache record changed", err)
+			}
+		})
+	}
+}
+
 func TestCornerPersistenceAndFailClosedGC(t *testing.T) {
 	ctx := context.Background()
 	repo, base, d, png := derivedFixture(t)
@@ -191,7 +343,7 @@ func TestCornerPersistenceAndFailClosedGC(t *testing.T) {
 	if _, err := repo.Corner(ctx, "device"); !errors.Is(err, ErrCorrupt) {
 		t.Fatal("corruption reset corner", err)
 	}
-	if err := repo.Collect(ctx, func(Unit) bool { return false }, nil, time.Now().Add(72*time.Hour)); !errors.Is(err, ErrCorrupt) {
+	if err := repo.Collect(ctx, func(Unit) bool { return false }, nil, time.Now().Add(72*time.Hour)); !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), "validate-corners") {
 		t.Fatal("corrupt root allowed destructive GC", err)
 	}
 	if _, err := repo.Read(ctx, base.ImageDigest); err != nil {

@@ -496,6 +496,8 @@ this includes Job cleanup before storage collection; with Jobs disabled, the
 standalone storage pass supplies the same metric. Failure or cancellation preserves its previous value. It is in-memory
 and returns to zero after restart. Device/storage/age gauges can be partly updated
 or old during failures; they are not an atomic snapshot at this timestamp.
+Failed passes log `reason=StorageMaintenanceFailed` with the failing `stage`
+and a path-free `error` description.
 
 ### Collection and notifications
 
@@ -897,8 +899,11 @@ identity, issuance and scheduler records fail closed. Invalid retention metadata
 aborts destructive artifact GC. Persistent filesystem errors require operator
 repair; a healthy Kubernetes API probe alone does not verify storage integrity.
 
-Derived caches under `derived/` are regenerable and references to absent/corrupt
-images become cache misses. Issued image bytes, filename records, issuance and
+Derived caches under `derived/` are regenerable. Decodable records with obsolete
+schemas or invalid metadata are removed during garbage collection. Invalid cache
+entries and references to absent or corrupt images become cache misses. Records
+that cannot be read or decoded within the size limit still fail maintenance.
+Issued image bytes, filename records, issuance and
 pending corner records must remain consistent. Restore authoritative damage from
 backup rather than deleting records to force delivery. Overlay failures may
 fall back to a validated base without changing render freshness or readiness.

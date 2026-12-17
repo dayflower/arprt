@@ -14,7 +14,6 @@ import (
 	"github.com/dayflower/arprt/internal/observe"
 	"github.com/dayflower/arprt/internal/screen"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -53,10 +52,7 @@ func (m *StorageMaintenance) runOnce(ctx context.Context) {
 		return
 	}
 	if err != nil {
-		observe.Maintenance.WithLabelValues("failure").Inc()
-		observe.StorageErrors.WithLabelValues("maintenance").Inc()
-		// Do not log filesystem paths or corrupt record contents.
-		ctrl.LoggerFrom(ctx).Info("Artifact maintenance failed; retained data is protected", "reason", "StorageMaintenanceFailed")
+		LogFailure(ctx, "Artifact maintenance failed; retained data is protected", err)
 		return
 	}
 	observe.MaintenanceSucceeded(now())
@@ -64,7 +60,7 @@ func (m *StorageMaintenance) runOnce(ctx context.Context) {
 
 func (m *StorageMaintenance) Collect(ctx context.Context, now time.Time) error {
 	if err := deliverycommit.RecoverAll(ctx, m.Repository, m.Reader, m.Namespace); err != nil {
-		return err
+		return observe.AtMaintenanceStage("recover-deliveries", err)
 	}
 	refresh := m.Refresh
 	if refresh <= 0 {
@@ -72,7 +68,7 @@ func (m *StorageMaintenance) Collect(ctx context.Context, now time.Time) error {
 	}
 	var devices api.ArprtDeviceList
 	if err := m.Reader.List(ctx, &devices, client.InNamespace(m.Namespace)); err != nil {
-		return err
+		return observe.AtMaintenanceStage("list-devices", err)
 	}
 	if m.DeviceTelemetry != nil {
 		m.DeviceTelemetry.Update(devices.Items)
@@ -100,16 +96,16 @@ func (m *StorageMaintenance) Collect(ctx context.Context, now time.Time) error {
 		resolved := devicestate.Resolved(&d)
 		if resolved.Validate() != nil {
 			if err := m.syncPairs(ctx, &d, now); err != nil {
-				return err
+				return observe.AtMaintenanceStage("sync-pairs", err)
 			}
 			continue
 		}
 		eligible, err := (assignment.Explicit{Reader: m.Reader}).Eligible(ctx, &d)
 		if err != nil && !apierrors.IsNotFound(err) && !errors.Is(err, assignment.ErrEmpty) {
-			return err
+			return observe.AtMaintenanceStage("resolve-assignment", err)
 		}
 		if err := m.syncPairs(ctx, &d, now); err != nil {
-			return err
+			return observe.AtMaintenanceStage("sync-pairs", err)
 		}
 		for _, entry := range eligible.Entries {
 			s := entry.Screen
@@ -129,11 +125,12 @@ func (m *StorageMaintenance) Collect(ctx context.Context, now time.Time) error {
 	}
 	observe.LastSeenAge.Set(maxAge)
 	if _, _, err := m.Repository.Usage(ctx); err != nil {
-		return err
+		return observe.AtMaintenanceStage("measure-usage", err)
 	}
-	return imageprocessing.RuntimeAdmission.Do(ctx, func(ctx context.Context) error {
+	err := imageprocessing.RuntimeAdmission.Do(ctx, func(ctx context.Context) error {
 		return m.Repository.Collect(ctx, func(u artifact.Unit) bool { return units[u] }, uids, now)
 	})
+	return observe.AtMaintenanceStage("collect-storage", err)
 }
 
 // syncPairs covers resets and assignment departure even with Job execution
