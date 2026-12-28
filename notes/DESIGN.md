@@ -1014,8 +1014,10 @@ and dithering on the same device. Device overrides describe the effective output
 target; there is no separate Device-level dithering override.
 Internal `Policy` canonicalizes omitted fit/dither to contain/Atkinson. Its
 revision includes processing, encoder and palette semantic versions.
-`screen.ProcessingPolicy` maps the public resizeMode/dithering settings to this
-policy for all sources, and Screen revisions include its semantic identity.
+`screen.ProcessingPolicy` maps the public resizeMode, dithering and Spectra 6
+matching palette settings to this policy for all sources. Screen revisions
+include its semantic identity. Omitted and explicit `reference` produce the
+same revision.
 `Admission.Do` provides one shared synchronous lease; reception, processing,
 durable storage and buffer release belong inside its callback. `ReadInput`
 reserves one capped 32 MiB allocation and rejects the next byte. `Process`
@@ -1160,17 +1162,30 @@ minimum squared Delta E 1976, with lower canonical palette index winning exact
 ties. Keep Lab working/error values unclamped. Accumulate Atkinson neighbors
 in order right, right-two, next-row-left/center/right, row-two-center, each 1/8;
 Floyd-Steinberg uses right 7/16 then next-row-left 3/16, center 5/16, right 1/16.
+Stucki uses right and right-two weights 8 and 4, then next-row offsets -2
+through +2 with weights 2, 4, 8, 4 and 2, then the same offsets two rows down
+with weights 1, 2, 4, 2 and 1. All Stucki weights are divided by 42.
 Discard out-of-content destinations, without renormalization. Three float64 Lab
 error rows suffice; do not allocate a full float64 Lab image. Emit exact target
 samples/indices, never a Lab-to-RGB round trip. Resize before quantization;
 renderer rotation is never applied again.
 
 Atkinson distributes 6/8 of the error in total; its highlight/shadow detail loss
-is an accepted property of the default. Neither diffusion algorithm normalizes
+is an accepted property of the default. Error diffusion does not normalize
 discarded or undistributed weights. No additional brightness gamma adjustment
 or D50 chromatic adaptation is applied. The Bayer allocation below adapts
 [Yliluoma's two-color principle](https://bisqwit.iki.fi/story/howto/dither/jy/)
 to Lab D65 rather than adopting its RGB matching or additional algorithms.
+
+Spectra 6 defaults to matching against Lab values converted from the transmission
+RGB. The opt-in `waveshare-7.3-v2` substitutes the
+[OpenDisplay v2 measured Lab coordinates](https://github.com/OpenDisplay/epaper-dithering/blob/d7eaca35673cfe65b8ad7245456741ae1943c7d7/examples/palettes/spectra_7_3_6color_v2.json)
+in ink order for nearest-color matching, diffusion errors and Bayer pair
+selection. The measurements describe a Waveshare 7.3-inch panel. Input
+conversion still uses standard Lab D65. Format-only conversions of exact
+transmission colors preserve their indices. The encoder always uses the
+canonical RGB table. The upstream measurements have an
+[MIT notice](third-party/OpenDisplay-LICENSE.txt).
 
 Bayer considers every canonical pair `i <= j` and each integer allocation
 `k=0..64` of color `j`. Minimize squared distance from input Lab to

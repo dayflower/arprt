@@ -120,7 +120,7 @@ func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 // limits and native architectures remain integration acceptance checks.
 func BenchmarkQuantizeMaximum(b *testing.B) {
 	d := &Decoded{pixels: image.NewNRGBA64(image.Rect(0, 0, 4096, 4096)), width: 4096, height: 4096}
-	for _, method := range []Dither{Atkinson, FloydSteinberg, Bayer, None} {
+	for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, Bayer, None} {
 		b.Run(string(method), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
@@ -148,7 +148,7 @@ func (m *watchedImage) At(x, y int) color.Color {
 }
 
 func TestCancellationStopsPixelsBeforeNextLease(t *testing.T) {
-	for _, method := range []Dither{Atkinson, FloydSteinberg, Bayer, None} {
+	for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, Bayer, None} {
 		img := &watchedImage{started: make(chan struct{})}
 		d := &Decoded{pixels: img, width: 2, height: 2}
 		var admission Admission

@@ -299,7 +299,9 @@ see [GitOps and rotation](notes/OPERATIONS.md#setup-and-credentials).
 Renderers can return general PNG inputs, including RGB, alpha and APNG default
 images. The controller normalizes to the resolved Device display using Screen
 `imageProcessing.resizeMode` (`contain`/`stretch`) and `imageProcessing.dithering`
-(`atkinson`/`floyd-steinberg`/`bayer`/`none`); defaults are contain/Atkinson.
+(`atkinson`/`floyd-steinberg`/`stucki`/`bayer`/`none`); defaults are contain/Atkinson.
+For Spectra 6 normalization, `imageProcessing.spectra6Palette: waveshare-7.3-v2`
+opts into measured color matching independently of dithering.
 Compatible renderer bytes and dithering are preserved. Optional bitmap overlays
 are drawn afterwards. Generated gray4 temporarily uses native two-bit PNG;
 the opt-in four-bit build assumes corrected firmware expansion and has not been

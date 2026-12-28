@@ -50,8 +50,13 @@ For a renderer returning an RGB PNG from an image library, configure the Screen:
 spec:
   imageProcessing:
     resizeMode: contain  # default; stretch fills the target without preserving aspect ratio
-    dithering: atkinson # default; floyd-steinberg, bayer and none are also available
+    dithering: stucki # optional; defaults to atkinson
+    spectra6Palette: waveshare-7.3-v2 # optional; defaults to reference
 ```
+
+`spectra6Palette` applies when normalizing to a Spectra 6 target. The measured
+option uses the Waveshare 7.3-inch OpenDisplay v2 measurements for color
+matching. The generated PNG still uses the target's canonical transmission RGB.
 
 Transparency is composed onto white. Input dimensions may differ from the target;
 renderers should still honor the target query/Context and own content rotation.

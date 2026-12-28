@@ -294,8 +294,9 @@ ImageProcessing controls normalization of renderer PNG inputs.
 
 | Field | Type | Required | Admission default | Description / constraints |
 | --- | --- | --- | --- | --- |
-| `dithering` | string | No | `"atkinson"` | Dithering selects palette quantization for inputs that require normalization. Allowed: `"atkinson"`, `"floyd-steinberg"`, `"bayer"`, `"none"`. |
+| `dithering` | string | No | `"atkinson"` | Dithering selects palette quantization for inputs that require normalization. Allowed: `"atkinson"`, `"floyd-steinberg"`, `"stucki"`, `"bayer"`, `"none"`. |
 | `resizeMode` | string | No | `"contain"` | ResizeMode fits the complete image with contain or fills the target with stretch. Allowed: `"contain"`, `"stretch"`. |
+| `spectra6Palette` | string | No | — | Spectra6Palette selects the color matching palette for Spectra 6 normalization. Omission selects reference. Both options encode the same transmission colors. Allowed: `"reference"`, `"waveshare-7.3-v2"`. |
 
 ### ArprtScreen v1alpha1 spec.overlay
 

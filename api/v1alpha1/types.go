@@ -257,8 +257,12 @@ type ImageProcessing struct {
 	ResizeMode string `json:"resizeMode,omitempty"`
 	// Dithering selects palette quantization for inputs that require normalization.
 	// +kubebuilder:default=atkinson
-	// +kubebuilder:validation:Enum=atkinson;floyd-steinberg;bayer;none
+	// +kubebuilder:validation:Enum=atkinson;floyd-steinberg;stucki;bayer;none
 	Dithering string `json:"dithering,omitempty"`
+	// Spectra6Palette selects the color matching palette for Spectra 6 normalization.
+	// Omission selects reference. Both options encode the same transmission colors.
+	// +kubebuilder:validation:Enum=reference;waveshare-7.3-v2
+	Spectra6Palette string `json:"spectra6Palette,omitempty"`
 }
 
 // OverlayItem selects a display item; layout order is independent of array order.

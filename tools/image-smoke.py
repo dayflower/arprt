@@ -466,7 +466,13 @@ def main():
 
                 # Exercise policy edits, explicit unknown-model capabilities and
                 # replay on a color device rather than inheriting OG-only proof.
-                for dithering in ("atkinson", "floyd-steinberg", "bayer", "none"):
+                for dithering in (
+                    "atkinson",
+                    "floyd-steinberg",
+                    "stucki",
+                    "bayer",
+                    "none",
+                ):
                     patch(
                         "arprtscreen",
                         "og-get",

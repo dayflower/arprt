@@ -43,6 +43,18 @@ func (p Palette) Colors() []color.NRGBA {
 	}
 }
 
+// CIELAB measurements in canonical ink order, from OpenDisplay's Waveshare
+// Spectra 6 v2 palette. See notes/third-party/OpenDisplay-LICENSE.txt.
+// https://github.com/OpenDisplay/epaper-dithering/blob/d7eaca35673cfe65b8ad7245456741ae1943c7d7/examples/palettes/spectra_7_3_6color_v2.json
+var spectra6WaveshareV2 = [...]lab{
+	{17.887430721252116, 11.441585460763099, -12.32031495261008},
+	{100, 0, 0},
+	{95.83885928437606, -10.662354857510381, 95.27784521810392},
+	{37.327848055256304, 51.67796475307476, 37.127430068213826},
+	{45.33861337459962, 17.64909667924208, -52.915853964251205},
+	{47.65445591906768, -20.734738683338417, 14.82496624785281},
+}
+
 // Target contains effective output constraints, with an exclusive byte limit.
 // It deliberately carries no model, firmware, provenance or render rotation.
 type Target struct {
