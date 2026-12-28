@@ -104,7 +104,7 @@ func TestContainLayout(t *testing.T) {
 		}
 	}
 	for _, pal := range []Palette{Gray4, Gray16, Spectra6} {
-		for _, method := range []Dither{Atkinson, FloydSteinberg, Bayer, None} {
+		for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, Bayer, None} {
 			src := image.NewGray16(image.Rect(0, 0, 4, 1))
 			d := &Decoded{pixels: src, width: 4, height: 1}
 			out, err := d.Quantize(context.Background(), Target{2, 4, pal, 90000}, Policy{Dither: method})
@@ -197,7 +197,7 @@ func TestNormalizePreservesExactPixels(t *testing.T) {
 		}
 		// Interlacing forces normalization even though every color is exact.
 		source := testPNG(17, 13, 3, 8, true, plte, func(x, y, c int) uint16 { return uint16((x + y) % len(colors)) })
-		for _, method := range []Dither{Atkinson, FloydSteinberg, Bayer, None} {
+		for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, Bayer, None} {
 			target := Target{17, 13, pal, 90000}
 			out, err := Normalize(ctx, source, target, Policy{Dither: method})
 			if err != nil {
@@ -258,7 +258,7 @@ func TestDiffusionReference(t *testing.T) {
 		for _, c := range pal.Colors() {
 			p = append(p, toLab([3]uint16{uint16(c.R) * 257, uint16(c.G) * 257, uint16(c.B) * 257}))
 		}
-		for _, method := range []Dither{Atkinson, FloydSteinberg, None} {
+		for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, None} {
 			errorsCanvas := make([]lab, 35)
 			var offsets [][3]int
 			den := 1.0
@@ -269,6 +269,13 @@ func TestDiffusionReference(t *testing.T) {
 			case FloydSteinberg:
 				offsets = [][3]int{{1, 0, 7}, {-1, 1, 3}, {0, 1, 5}, {1, 1, 1}}
 				den = 16
+			case Stucki:
+				offsets = [][3]int{
+					{1, 0, 8}, {2, 0, 4},
+					{-2, 1, 2}, {-1, 1, 4}, {0, 1, 8}, {1, 1, 4}, {2, 1, 2},
+					{-2, 2, 1}, {-1, 2, 2}, {0, 2, 4}, {1, 2, 2}, {2, 2, 1},
+				}
+				den = 42
 			}
 			want := make([]byte, 35)
 			for y := range 5 {
@@ -317,7 +324,7 @@ func TestNormalizationCancellationAndBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, method := range []Dither{Atkinson, FloydSteinberg, Bayer, None} {
+	for _, method := range []Dither{Atkinson, FloydSteinberg, Stucki, Bayer, None} {
 		for _, checkpoint := range []int{1, 5, 30} {
 			ctx := cancelAt(checkpoint)
 			_, err := d.Quantize(ctx, Target{1024, 1024, Gray16, 750000}, Policy{Dither: method})
@@ -328,14 +335,72 @@ func TestNormalizationCancellationAndBudget(t *testing.T) {
 		}
 	}
 	a, _ := (Policy{}).Revision()
-	b, _ := (Policy{Contain, Atkinson}).Revision()
-	c, _ := (Policy{Stretch, None}).Revision()
-	if a != b || a == c {
+	b, _ := (Policy{Fit: Contain, Dither: Atkinson}).Revision()
+	c, _ := (Policy{Fit: Stretch, Dither: None}).Revision()
+	reference, _ := (Policy{Spectra6Palette: Spectra6Reference}).Revision()
+	measured, _ := (Policy{Spectra6Palette: Spectra6WaveshareV2}).Revision()
+	if a != b || a != reference || a == c || a == measured {
 		t.Fatal("processing revision defaults or settings")
 	}
-	for _, p := range []Policy{{Fit: "invalid"}, {Dither: "invalid"}} {
+	for _, p := range []Policy{{Fit: "invalid"}, {Dither: "invalid"}, {Spectra6Palette: "invalid"}} {
 		if _, err := Normalize(context.Background(), source, target, p); err == nil {
 			t.Fatal("accepted invalid policy")
+		}
+	}
+}
+
+func TestMeasuredSpectra6Normalization(t *testing.T) {
+	ctx := t.Context()
+	target := Target{19, 13, Spectra6, 90000}
+	colors := target.Palette.Colors()
+	exact := testPNG(target.Width, target.Height, 2, 8, false, nil, func(x, y, c int) uint16 {
+		v := colors[(x+y)%len(colors)]
+		return uint16([3]uint8{v.R, v.G, v.B}[c])
+	})
+	mixed := testPNG(target.Width, target.Height, 2, 8, false, nil, func(x, y, c int) uint16 {
+		return uint16([3]uint8{0, 219, 255}[c])
+	})
+	for _, method := range []Dither{Atkinson, Stucki, Bayer, FloydSteinberg, None} {
+		measured := Policy{Dither: method, Spectra6Palette: Spectra6WaveshareV2}
+		ref := Policy{Dither: method}
+		baseline, err := Normalize(ctx, exact, target, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := Normalize(ctx, exact, target, measured)
+		if err != nil || !bytes.Equal(baseline, encoded) {
+			t.Fatalf("%s changed the exact-pixel conversion: %v", method, err)
+		}
+		passthrough, err := Normalize(ctx, encoded, target, measured)
+		if err != nil || len(passthrough) == 0 || &passthrough[0] != &encoded[0] {
+			t.Fatalf("%s changed compatible bytes: %v", method, err)
+		}
+		encoded, err = Normalize(ctx, mixed, target, measured)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := Decode(ctx, encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, err := d.Compatible(ctx, target)
+		if err != nil || !ok {
+			t.Fatalf("%s changed transmission compatibility: %v", method, err)
+		}
+		if method == Atkinson {
+			baseline, err = Normalize(ctx, mixed, target, ref)
+			if err != nil || bytes.Equal(baseline, encoded) {
+				t.Fatalf("measured Atkinson had no effect: %v", err)
+			}
+		}
+		gray := Target{target.Width, target.Height, Gray4, target.PNGByteLimit}
+		baseline, err = Normalize(ctx, mixed, gray, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err = Normalize(ctx, mixed, gray, measured)
+		if err != nil || !bytes.Equal(baseline, encoded) {
+			t.Fatalf("%s applied Spectra 6 measurements to Gray4: %v", method, err)
 		}
 	}
 }

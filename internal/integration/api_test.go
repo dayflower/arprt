@@ -76,6 +76,9 @@ func TestAPIAndController(t *testing.T) {
 		}},
 		{"resize-mode", func(s *api.ArprtScreen) { s.Spec.ImageProcessing = &api.ImageProcessing{ResizeMode: "cover"} }},
 		{"dithering", func(s *api.ArprtScreen) { s.Spec.ImageProcessing = &api.ImageProcessing{Dithering: "random"} }},
+		{"spectra6-palette", func(s *api.ArprtScreen) {
+			s.Spec.ImageProcessing = &api.ImageProcessing{Spectra6Palette: "unknown"}
+		}},
 		{"method", func(s *api.ArprtScreen) { s.Spec.Source.HTTP.Method = "PUT" }},
 		{"post-interval", func(s *api.ArprtScreen) { s.Spec.Source.HTTP.Method = "POST"; s.Spec.RefreshInterval = "5m" }},
 		{"interval-zero", func(s *api.ArprtScreen) { s.Spec.RefreshInterval = "0s" }},
@@ -97,7 +100,9 @@ func TestAPIAndController(t *testing.T) {
 			}
 		})
 	}
-	for i, policy := range []*api.ImageProcessing{nil, {}, {ResizeMode: "stretch", Dithering: "none"}, {Dithering: "bayer"}, {Dithering: "floyd-steinberg"}} {
+	for i, policy := range []*api.ImageProcessing{nil, {}, {ResizeMode: "stretch", Dithering: "none"}, {Dithering: "bayer"}, {Dithering: "floyd-steinberg"},
+		{Dithering: "stucki", Spectra6Palette: "waveshare-7.3-v2"}, {Spectra6Palette: "reference"},
+	} {
 		s := validScreen(fmt.Sprintf("processing-%d", i))
 		s.Spec.ImageProcessing = policy
 		if err := c.Create(ctx, s); err != nil {
@@ -108,6 +113,11 @@ func TestAPIAndController(t *testing.T) {
 		}
 		if i == 0 && s.Spec.ImageProcessing != nil {
 			t.Fatal("omitted policy was invented")
+		}
+		if policy != nil && policy.Spectra6Palette != "" &&
+			(s.Spec.ImageProcessing.Spectra6Palette != policy.Spectra6Palette ||
+				(policy.Dithering != "" && s.Spec.ImageProcessing.Dithering != policy.Dithering)) {
+			t.Fatal("processing settings did not round-trip", s.Spec.ImageProcessing)
 		}
 		if i == 1 && (s.Spec.ImageProcessing.ResizeMode != "contain" || s.Spec.ImageProcessing.Dithering != "atkinson") {
 			t.Fatal("processing defaults missing", s.Spec.ImageProcessing)

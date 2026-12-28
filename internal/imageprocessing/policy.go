@@ -15,6 +15,7 @@ const (
 	Stretch        Fit    = "stretch"
 	Atkinson       Dither = "atkinson"
 	FloydSteinberg Dither = "floyd-steinberg"
+	Stucki         Dither = "stucki"
 	Bayer          Dither = "bayer"
 	None           Dither = "none"
 
@@ -24,9 +25,15 @@ const (
 	PaletteVersion    = "palette-v1"
 )
 
+const (
+	Spectra6Reference   = "reference"
+	Spectra6WaveshareV2 = "waveshare-7.3-v2"
+)
+
 type Policy struct {
-	Fit    Fit    `json:"fit"`
-	Dither Dither `json:"dither"`
+	Fit             Fit    `json:"fit"`
+	Dither          Dither `json:"dither"`
+	Spectra6Palette string `json:"spectra6Palette,omitempty"`
 }
 
 func (p Policy) Normalize() (Policy, error) {
@@ -40,9 +47,16 @@ func (p Policy) Normalize() (Policy, error) {
 		return Policy{}, errors.New("unknown image fit")
 	}
 	switch p.Dither {
-	case Atkinson, FloydSteinberg, Bayer, None:
+	case Atkinson, FloydSteinberg, Stucki, Bayer, None:
 	default:
 		return Policy{}, errors.New("unknown image dithering")
+	}
+	switch p.Spectra6Palette {
+	case Spectra6Reference:
+		p.Spectra6Palette = ""
+	case "", Spectra6WaveshareV2:
+	default:
+		return Policy{}, errors.New("unknown Spectra 6 matching palette")
 	}
 	return p, nil
 }

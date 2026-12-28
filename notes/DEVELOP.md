@@ -1299,7 +1299,7 @@ controller restarts. Request overload and processing failures are recorded separ
 conversion or a latency/throughput guarantee. The fixture has compressible pixels
 and ancillary padding; it does not model arbitrary high-entropy photographs.
 The package benchmarks above independently cover maximum output allocation and
-all four dithering policies. Run `make image-benchmark` to compile those production
+all dithering policies. Run `make image-benchmark` to compile those production
 benchmarks and execute them in a fresh 500m CPU / 512 MiB cgroup with
 `GOMEMLIMIT=384MiB`. It requires Docker/cgroup v2, uses `python:3.13-alpine` only
 for its shell and writes the raw timings, peak/OOM counters, binary hash,

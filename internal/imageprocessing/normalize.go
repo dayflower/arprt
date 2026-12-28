@@ -66,6 +66,18 @@ func (d *Decoded) Quantize(ctx context.Context, t Target, policy Policy) ([]byte
 		}
 	}
 	out := make([]byte, pixels)
+	if t.Palette == Spectra6 && policy.Spectra6Palette == Spectra6WaveshareV2 {
+		if content.Size() == d.pixels.Bounds().Size() && content == image.Rect(0, 0, t.Width, t.Height) {
+			exact, err := copyExactPaletteIndices(ctx, d.pixels, colors, out)
+			if err != nil {
+				return nil, err
+			}
+			if exact {
+				return out, nil
+			}
+		}
+		pl = spectra6WaveshareV2[:]
+	}
 	for i := range out {
 		out[i] = whiteIndex
 	}
@@ -121,12 +133,40 @@ func (d *Decoded) Quantize(ctx context.Context, t Target, policy Policy) ([]byte
 	return out, ctx.Err()
 }
 
+// A format-only conversion of canonical pixels must preserve the selected inks.
+func copyExactPaletteIndices(ctx context.Context, img image.Image, colors []color.NRGBA, out []byte) (bool, error) {
+	indices := make(map[[3]uint16]byte, len(colors))
+	for i, c := range colors {
+		indices[[3]uint16{uint16(c.R) * 257, uint16(c.G) * 257, uint16(c.B) * 257}] = byte(i)
+	}
+	bounds := img.Bounds()
+	for y := range bounds.Dy() {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		for x := range bounds.Dx() {
+			idx, ok := indices[white(img, x+bounds.Min.X, y+bounds.Min.Y)]
+			if !ok {
+				return false, nil
+			}
+			out[y*bounds.Dx()+x] = idx
+		}
+	}
+	return true, ctx.Err()
+}
+
 func diffusion(d Dither) ([][3]int, float64) {
 	switch d {
 	case Atkinson:
 		return [][3]int{{1, 0, 1}, {2, 0, 1}, {-1, 1, 1}, {0, 1, 1}, {1, 1, 1}, {0, 2, 1}}, 8
 	case FloydSteinberg:
 		return [][3]int{{1, 0, 7}, {-1, 1, 3}, {0, 1, 5}, {1, 1, 1}}, 16
+	case Stucki:
+		return [][3]int{
+			{1, 0, 8}, {2, 0, 4},
+			{-2, 1, 2}, {-1, 1, 4}, {0, 1, 8}, {1, 1, 4}, {2, 1, 2},
+			{-2, 2, 1}, {-1, 2, 2}, {0, 2, 4}, {1, 2, 2}, {2, 2, 1},
+		}, 42
 	default:
 		return nil, 1
 	}

@@ -440,8 +440,11 @@ generate one-bit output; compatible one-bit input may still pass through.
 The effective palette selects the encoding independently of model defaults.
 
 `ArprtScreen.spec.imageProcessing.resizeMode` selects `contain` (default) or
-`stretch`; `.dithering` selects `atkinson` (default), `floyd-steinberg`, `bayer` or
-`none`. Omitted and explicit defaults are equivalent. Normalization composites
+`stretch`; `.dithering` selects `atkinson` (default), `floyd-steinberg`, `stucki`,
+`bayer` or `none`. `.spectra6Palette` selects `reference` (default) or
+`waveshare-7.3-v2` independently of dithering. It affects color matching for
+Spectra 6 normalization only. Both options use the same transmitted RGB values.
+Omitted and explicit defaults are equivalent. Normalization composites
 transparency onto white, resizes with half-pixel four-neighbor
 bilinear interpolation, then matches colors in Lab D65. Both resize modes allow
 enlargement and reduction. Contain preserves aspect ratio and centers the entire

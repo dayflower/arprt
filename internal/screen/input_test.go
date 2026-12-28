@@ -137,7 +137,7 @@ func TestProcessingRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, policy := range []*api.ImageProcessing{{}, {ResizeMode: "contain"}, {Dithering: "atkinson"}, {ResizeMode: "contain", Dithering: "atkinson"}} {
+	for _, policy := range []*api.ImageProcessing{{}, {ResizeMode: "contain"}, {Dithering: "atkinson"}, {ResizeMode: "contain", Dithering: "atkinson"}, {Spectra6Palette: "reference"}} {
 		spec.ImageProcessing = policy
 		revision, err := InputRevision(spec)
 		if err != nil || revision != omitted {
@@ -146,7 +146,7 @@ func TestProcessingRevision(t *testing.T) {
 	}
 	revisions := map[string]bool{omitted: true}
 	for _, mode := range []string{"contain", "stretch"} {
-		for _, dither := range []string{"atkinson", "floyd-steinberg", "bayer", "none"} {
+		for _, dither := range []string{"atkinson", "floyd-steinberg", "stucki", "bayer", "none"} {
 			spec.ImageProcessing = &api.ImageProcessing{ResizeMode: mode, Dithering: dither}
 			revision, err := InputRevision(spec)
 			if err != nil {
@@ -161,7 +161,11 @@ func TestProcessingRevision(t *testing.T) {
 			revisions[revision] = true
 		}
 	}
-	for _, invalid := range []*api.ImageProcessing{{ResizeMode: "cover"}, {Dithering: "random"}} {
+	spec.ImageProcessing = &api.ImageProcessing{Spectra6Palette: "waveshare-7.3-v2"}
+	if revision, err := InputRevision(spec); err != nil || revisions[revision] {
+		t.Fatal("measured palette did not change revision", err)
+	}
+	for _, invalid := range []*api.ImageProcessing{{ResizeMode: "cover"}, {Dithering: "random"}, {Spectra6Palette: "unknown"}} {
 		spec.ImageProcessing = invalid
 		if _, err := InputRevision(spec); err == nil {
 			t.Fatal("invalid policy accepted")

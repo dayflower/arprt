@@ -37,7 +37,9 @@ func InputRevision(spec api.ArprtScreenSpec) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.ImageProcessing = &api.ImageProcessing{ResizeMode: string(policy.Fit), Dithering: string(policy.Dither)}
+	s.ImageProcessing = &api.ImageProcessing{
+		ResizeMode: string(policy.Fit), Dithering: string(policy.Dither), Spectra6Palette: policy.Spectra6Palette,
+	}
 	processingRevision, err := policy.Revision()
 	if err != nil {
 		return "", err
@@ -142,6 +144,7 @@ func ProcessingPolicy(spec api.ArprtScreenSpec) (imageprocessing.Policy, error) 
 	if spec.ImageProcessing != nil {
 		p.Fit = imageprocessing.Fit(spec.ImageProcessing.ResizeMode)
 		p.Dither = imageprocessing.Dither(spec.ImageProcessing.Dithering)
+		p.Spectra6Palette = spec.ImageProcessing.Spectra6Palette
 	}
 	return p.Normalize()
 }
