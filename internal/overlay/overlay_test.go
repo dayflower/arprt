@@ -228,7 +228,7 @@ func TestThresholdsAndMissingInputs(t *testing.T) {
 	for _, tt := range []struct {
 		v    float64
 		want int
-	}{{0, 0}, {3.599, 0}, {3.6, 1}, {3.601, 1}, {3.799, 1}, {3.8, 2}, {3.801, 2}} {
+	}{{0, 0}, {3.499, 0}, {3.5, 1}, {3.501, 1}, {3.849, 1}, {3.85, 2}, {3.851, 2}} {
 		got := BatteryLevel(Telemetry{Voltage: &tt.v, Percent: pointer(math.NaN())})
 		if got == nil || *got != tt.want {
 			t.Fatal(tt, got)

@@ -115,13 +115,13 @@ Hide the battery icon if neither input can be used.
 
 | State | Measured percentage | Common voltage fallback |
 | --- | --- | --- |
-| Low | `0 <= p < 20` | `0 <= v < 3.6 V` |
-| Medium | `20 <= p < 60` | `3.6 V <= v < 3.8 V` |
-| High | `60 <= p <= 100` | `v >= 3.8 V` |
+| Low | `0 <= p < 20` | `0 <= v < 3.5 V` |
+| Medium | `20 <= p < 60` | `3.5 V <= v < 3.85 V` |
+| High | `60 <= p <= 100` | `v >= 3.85 V` |
 
-These are display thresholds. The voltage thresholds are provisional
-heuristics shared across models, not official or physically calibrated
-state-of-charge boundaries.
+The voltage thresholds were adjusted using a discharge cycle observed on a
+single reTerminal E1002. They remain provisional display heuristics shared
+across models, independent of any formal state-of-charge calibration.
 The two columns are not a claim that each voltage range equals the corresponding
 percentage range. Voltage depends on load, temperature and battery aging; see
 [TI's discussion of voltage-based battery estimation](https://www.ti.com/document-viewer/lit/html/SSZT786/GUID-5DD8C3D9-BCBE-467B-90E5-FAA672AAC15D).

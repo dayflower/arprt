@@ -82,9 +82,9 @@ func BatteryLevel(t Telemetry) *int {
 		}
 	} else if valid(t.Voltage) {
 		switch {
-		case *t.Voltage < 3.6:
+		case *t.Voltage < 3.5:
 			level = 0
-		case *t.Voltage < 3.8:
+		case *t.Voltage < 3.85:
 			level = 1
 		default:
 			level = 2
